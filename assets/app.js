@@ -77,6 +77,12 @@ const FIELD_ALIASES={
   email:["email","email id","email address","e mail"],
   category:["category","type","business type","industry"],
   area:["area","locality","city","town","district","location area"],
+  campaignName:["campaign name","campaign","campaign title"],
+  adSetName:["ad set name","adset name","ad set","adset"],
+  adName:["ad name","creative name"],
+  formName:["form name","instant form name","lead form name"],
+  metaLeadId:["lead id","leadgen id","lead gen id"],
+  createdTime:["created time","created date","lead created time","submission time","submitted time"],
 availability:["contact availability"],sourceDirectory:["source directory"],website:["instagram website","instagram","website"],status:["status","lead status","call status","disposition","call outcome"]
 };
 function splitPhoneNumbers(v){
@@ -174,7 +180,7 @@ async function handleFiles(fileList){
   renderImportPreview();
 }
 function renderImportPreview(){
-  const fields=[["srNo","Sr. No."],["businessName","Business / contact name"],["contactPerson","Contact person"],["address","Address"],["phone","Phone number (required)"],["email","Email"],["category","Category"],["status","Status"]];
+  const fields=[["srNo","Sr. No."],["businessName","Business / contact name"],["contactPerson","Contact person"],["address","Address"],["phone","Phone number (required)"],["email","Email"],["category","Category"],["status","Status"],["campaignName","Meta campaign (optional)"],["adSetName","Meta ad set (optional)"],["adName","Meta ad (optional)"],["formName","Meta lead form (optional)"],["metaLeadId","Meta lead ID (optional)"],["createdTime","Lead created time (optional)"]];
   const selects=fields.map(([key,label])=>'<div class="field"><label>'+label+'</label><select class="import-map" data-field="'+key+'"><option value="">— Not mapped —</option>'+state.importHeaders.map(h=>'<option value="'+esc(h)+'" '+(state.importMapping[key]===h?"selected":"")+'>'+esc(h)+'</option>').join("")+'</select></div>').join("");
   const preview=state.importRawRows.slice(0,5).map((r,i)=>{const v=k=>state.importMapping[k]?r[state.importMapping[k]]:"";return '<tr><td>'+(i+1)+'</td><td>'+esc(v("businessName")||v("contactPerson")||"—")+'</td><td>'+esc(v("address")||"—")+'</td><td>'+esc(normalizePhone(v("phone"))||"—")+'</td></tr>'}).join("");
   const phones=state.importRawRows.filter(r=>state.importMapping.phone&&phoneScore(r[state.importMapping.phone])>0).length;
@@ -194,7 +200,9 @@ function makeContact(r,i,pid,src){
   let alternates=splitPhoneNumbers(rawPhone).slice(1);
   let notes=[get("availability")?"Contact availability: "+get("availability"):"",get("sourceDirectory")?"Source directory: "+get("sourceDirectory"):"",get("website")?"Website / Instagram: "+get("website"):"",alternates.length?"Alternate phone numbers: "+alternates.join(" / "):""];
   let category=get("category")||(/school|preschool/i.test(name+" "+(src||""))?"Preschool":"Other");
-  return {projectId:pid,srNo:String(rawSr||i+1),businessName:String(name).trim(),contactPerson:String(get("contactPerson")||"").trim(),address:String(get("address")||"").trim(),area:String(get("area")||"").trim(),phone,email:String(get("email")||"").trim(),category:String(category).trim(),source:src||r.__source||"File import",status:normalizeStatus(get("status")),statusChangedAt:new Date(),importedAt:new Date(),doNotContact:false,verificationStatus:phone?"Needs verification":"Missing phone"};
+  const metaParts=[["Campaign",get("campaignName")],["Ad set",get("adSetName")],["Ad",get("adName")],["Form",get("formName")],["Lead ID",get("metaLeadId")],["Created",get("createdTime")]].filter(x=>String(x[1]||"").trim()).map(x=>x[0]+": "+String(x[1]).trim());
+  const source=metaParts.length?"Meta Lead Ads | "+metaParts.join(" | "):(src||r.__source||"File import");
+  return {projectId:pid,srNo:String(rawSr||i+1),businessName:String(name).trim(),contactPerson:String(get("contactPerson")||"").trim(),address:String(get("address")||"").trim(),area:String(get("area")||"").trim(),phone,email:String(get("email")||"").trim(),category:String(category).trim(),source,status:normalizeStatus(get("status")),statusChangedAt:new Date(),importedAt:new Date(),doNotContact:false,verificationStatus:phone?"Needs verification":"Missing phone"};
 }
 async function saveImport(form){
   if(!canEditProject(new FormData(form).get("projectId")))throw Error("You have Viewer access. Ask the project owner for Editor access.");
