@@ -11,7 +11,7 @@ function fromRow(row, collectionId) {
   if (collectionId === "EkdantProjects") {
     const member = current();
     if (member?.workspaceRole === "owner") item.createdBy = member.loginEmail;
-    else item.memberEmails = [...(Array.isArray(item.memberEmails) ? item.memberEmails : []), (member?.loginEmail || "") + "::editor"];
+    else if (member?.workspaceRole === "manager") item.memberEmails = [...(Array.isArray(item.memberEmails) ? item.memberEmails : []), (member?.loginEmail || "") + "::editor"];
   }
   return item;
 }
