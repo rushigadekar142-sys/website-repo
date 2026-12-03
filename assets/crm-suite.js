@@ -29,6 +29,7 @@ function role(p) {
   return share ? String(share).split("::")[1] || "viewer" : "none";
 }
 function allowedProjects() { return state.projects.filter(p => role(p) !== "none"); }
+function canCreateProject() { return ["owner", "manager"].includes(String(state.member?.workspaceRole || "").toLowerCase()); }
 function leads() {
   const ids = new Set(allowedProjects().map(p => p._id));
   let rows = state.contacts.filter(c => ids.has(c.projectId));
@@ -83,7 +84,7 @@ function overview() {
   const sourceCounts = {};
   rows.forEach(c => { const k = c.source || "Unspecified"; sourceCounts[k] = (sourceCounts[k] || 0) + 1; });
   const recent = state.activities.slice().sort((a, b) => new Date(b.happenedAt || 0) - new Date(a.happenedAt || 0)).slice(0, 6);
-  return head("CRM OVERVIEW", "Vistaar CRM", "Your sales activity, lead pipeline and follow-ups in one workspace.", '<button class="btn btn-secondary" data-crm-nav="pipeline">Open pipeline</button><button class="btn btn-primary" data-crm-action="new-lead">＋ Add lead</button>') +
+  return head("CRM OVERVIEW", "Vistaar CRM", "Your sales activity, lead pipeline and follow-ups in one workspace.", (canCreateProject() ? '<button class="btn btn-secondary" data-crm-action="new-project">＋ Create Project</button>' : "") + '<button class="btn btn-secondary" data-crm-nav="pipeline">Open pipeline</button><button class="btn btn-primary" data-crm-action="new-lead">＋ Add lead</button>') +
     '<div class="crm-filter-row">' + projectSelect() + '<span class="crm-muted">' + rows.length + ' leads across ' + allowedProjects().length + ' projects</span></div>' +
     '<div class="crm-stats">' +
     stat("Total Leads", rows.length, "All active records", "leads") +
@@ -283,6 +284,38 @@ function openModal(title, content) {
   $("#crm-modal").classList.add("open");
 }
 function closeModal() { $("#crm-modal").classList.remove("open"); }
+function newProjectModal() {
+  if (!canCreateProject()) { toast("Only workspace owners and managers can create projects."); return; }
+  openModal("Create project", '<form id="crm-project-form"><div class="crm-form-grid">' +
+    '<label>Project name *<input name="name" required maxlength="120" placeholder="e.g. Client onboarding"></label>' +
+    '<label>Client / organization<input name="clientName" maxlength="120" placeholder="Client name"></label>' +
+    '<label>Start date<input name="startDate" type="date"></label>' +
+    '<label>Target date<input name="targetDate" type="date"></label>' +
+    '<label>Status<select name="status"><option>Active</option><option>Planning</option><option>On Hold</option><option>Completed</option></select></label>' +
+    '<label class="crm-wide">Description<textarea name="description" rows="3" placeholder="Project scope, goals or notes"></textarea></label>' +
+    '</div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button type="submit" class="btn btn-primary">Create Project</button></div></form>');
+}
+async function saveProject(form) {
+  if (!canCreateProject()) throw new Error("Only workspace owners and managers can create projects.");
+  const fd = new FormData(form), name = String(fd.get("name") || "").trim();
+  if (!name) throw new Error("Enter a project name.");
+  if (state.projects.some(p => String(p.name || "").trim().toLowerCase() === name.toLowerCase())) throw new Error("A project with this name already exists.");
+  const payload = {
+    name,
+    clientName: String(fd.get("clientName") || "").trim(),
+    description: String(fd.get("description") || "").trim(),
+    status: String(fd.get("status") || "Active"),
+    startDate: fd.get("startDate") || null,
+    targetDate: fd.get("targetDate") || null,
+    createdBy: String(state.member.loginEmail || "").toLowerCase(),
+    memberEmails: [],
+    createdAt: new Date()
+  };
+  await insertItem(COL.projects, payload);
+  closeModal();
+  await reload();
+  toast("Project created successfully.");
+}
 function newLeadModal() {
   const editable = allowedProjects().filter(p => ["owner", "editor"].includes(role(p)));
   if (!editable.length) { toast("No editable project is available for this account."); return; }
@@ -386,6 +419,7 @@ function click(e) {
   const b = e.target.closest("[data-crm-action]");
   if (b) {
     const a = b.dataset.crmAction;
+    if (a === "new-project") newProjectModal();
     if (a === "new-lead") newLeadModal();
     if (a === "new-activity") newActivityModal();
     if (a === "manage-access") manageAccess(b.dataset.id);
@@ -410,6 +444,14 @@ async function submit(e) {
       try{await navigator.clipboard.writeText(state.inviteUrl);toast("Invitation created and copied")}catch(_){toast("Invitation created. Copy the link below.")}
     }catch(err){toast(err.message||"Invitation failed")}
     finally{if(button){button.disabled=false;button.textContent="＋ Create invitation link"}}
+    return;
+  }
+  if (e.target.id === "crm-project-form") {
+    e.preventDefault();
+    const button = e.target.querySelector('button[type="submit"]');
+    if (button) { button.disabled = true; button.textContent = "Creating…"; }
+    try { await saveProject(e.target); }
+    catch (err) { toast("Project not created: " + (err.message || "Unknown error")); if (button) { button.disabled = false; button.textContent = "Create Project"; } }
     return;
   }
   if (e.target.id === "crm-lead-form") {
