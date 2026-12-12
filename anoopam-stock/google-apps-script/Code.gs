@@ -15,7 +15,8 @@ const COLLECTIONS = [
   "Suppliers",
   "StockBatches",
   "StockMovements",
-  "StockImportAudit"
+  "StockImportAudit",
+  "AuditLogs"
 ];
 const HEADERS = ["_id", "record_json", "updated_at"];
 const MAX_BULK_RECORDS = 500;
@@ -57,8 +58,9 @@ function validateCollection_(name) {
 function getSheet_(name) {
   const collection = validateCollection_(name);
   const ss = getSpreadsheet_();
-  let sheet = ss.getSheetByName(collection);
-  if (!sheet) sheet = ss.insertSheet(collection);
+  const sheetName = "DB_" + collection;
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) sheet = ss.insertSheet(sheetName);
 
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
@@ -66,7 +68,7 @@ function getSheet_(name) {
   } else {
     const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
     if (actual.join("|") !== HEADERS.join("|")) {
-      throw new Error("Unexpected headers in sheet " + collection + ". Expected _id | record_json | updated_at.");
+      throw new Error("Unexpected headers in sheet " + sheetName + ". Expected _id | record_json | updated_at.");
     }
   }
   return sheet;
@@ -233,5 +235,5 @@ function doGet() {
 function initializeDatabase() {
   const ss = getSpreadsheet_();
   COLLECTIONS.forEach(name => getSheet_(name));
-  return "Created/verified: " + COLLECTIONS.join(", ") + " in " + ss.getName();
+  return "Created/verified: " + COLLECTIONS.map(name => "DB_" + name).join(", ") + " in " + ss.getName();
 }
