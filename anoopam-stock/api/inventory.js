@@ -15,13 +15,14 @@ const ALLOWED_ACTIONS = new Set([
 ]);
 
 async function verifyWixMember(req) {
-  const authorization = req.headers.authorization || req.headers.Authorization;
-  if (!authorization) {
+  const rawAuthorization = req.headers.authorization || req.headers.Authorization;
+  if (!rawAuthorization) {
     const error = new Error("Please sign in with your authorized Wix member account.");
     error.statusCode = 401;
     throw error;
   }
 
+  const authorization = String(rawAuthorization).replace(/^Bearer\\s+/i, "");
   const response = await fetch(
     "https://www.wixapis.com/members/v1/members/my?fieldsets=FULL",
     {
