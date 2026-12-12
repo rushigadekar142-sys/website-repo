@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
+import { inventoryAPI } from "./inventory-api.js";
 import { createClient, OAuthStrategy, EMPTY_TOKENS } from "@wix/sdk";
-import { items as dataItems } from "@wix/data";
 
 const CLIENT_ID = import.meta.env.VITE_WIX_CLIENT_ID;
 const SITE_ID = "6d70170c-a79e-44b2-a630-df6d969c9207";
@@ -14,16 +14,15 @@ function readTokens() {
 const client = CLIENT_ID ? createClient({
   auth: OAuthStrategy({ clientId: CLIENT_ID, siteId: SITE_ID, tokens: readTokens() })
 }) : null;
-const db = client ? client.use(dataItems) : null;
 const COLLECTIONS = ["Products", "Categories", "Suppliers", "StockBatches", "StockMovements", "StockImportAudit"];
 const money = n => n===undefined||n===null||n===""?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(n)||0);
 const date = v => v ? new Date(v).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
 const today = () => new Date().toISOString().slice(0,10);
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function all(collection) { let out=[],offset=0; for(;;){const r=await db.query(collection).limit(1000).skip(offset).find();const part=r.items||[];out.push(...part);if(part.length<1000)break;offset+=part.length;} return out; }
-async function insert(collection,data) { return db.insert(collection,data); }
-async function patch(collection,item,changes) { return db.update(collection,{...item,...changes}); }
-async function remove(collection,id) { return db.remove(collection,id); }
+async function all(collection) { return inventoryAPI.list(collection); }
+async function insert(collection,data) { return inventoryAPI.create(collection,data); }
+async function patch(collection,item,changes) { return inventoryAPI.update(collection,{...item,...changes}); }
+async function remove(collection,id) { return inventoryAPI.remove(collection,id); }
 function App(){
  const [signed,setSigned]=useState(!!client?.auth.loggedIn());
  const [authMode,setAuthMode]=useState("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[authError,setAuthError]=useState(""),[busy,setBusy]=useState(false);
@@ -33,7 +32,7 @@ function App(){
  const [modal,setModal]=useState(""),[form,setForm]=useState({});
  const [notice,setNotice]=useState("");
  const [importFile,setImportFile]=useState(null),[importStatus,setImportStatus]=useState(""),[importSummary,setImportSummary]=useState(null);
- const load=async()=>{if(!db)return;setLoading(true);setError("");try{const vals=await Promise.all(COLLECTIONS.map(all));setProducts(vals[0]);setCategories(vals[1]);setSuppliers(vals[2]);setBatches(vals[3]);setMoves(vals[4]);setImportAudits(vals[5]);}catch(e){setError(e?.message||String(e));}finally{setLoading(false);}};
+ const load=async()=>{setLoading(true);setError("");try{const vals=await Promise.all(COLLECTIONS.map(all));setProducts(vals[0]);setCategories(vals[1]);setSuppliers(vals[2]);setBatches(vals[3]);setMoves(vals[4]);setImportAudits(vals[5]);}catch(e){setError(e?.message||String(e));}finally{setLoading(false);}};
  useEffect(()=>{if(signed)load();},[signed]);
  useEffect(()=>{
   if(!client || !window.location.hash || !/(^|[&#])(code|error)=/.test(window.location.hash)) return;
@@ -124,14 +123,14 @@ function App(){
     return {row,code,item,opening};
    });
    const dailyEntries=dailyRows.slice(4).map((r,i)=>({r,row:i+5})).filter(x=>x.r?.[0]!==null&&x.r?.[0]!==undefined&&x.r?.[1]);
-   const existing=await db.query("Products").eq("sourceImportId","AAYPL-STOCK-20261212-V1").limit(1).find();
-   if(existing.items?.length&&!confirm("This workbook import already exists. Re-importing will update its imported records. Continue?")){setImportStatus("Import cancelled.");return;}
-   if(!confirm("Import "+productRows.length+" stock-master records, "+cats.length+" categories, "+productRows.filter(x=>x.opening!==null).length+" opening-stock batches and "+dailyEntries.length+" daily movements into Wix? Items with missing/uncertain balances will be marked restricted.")){setImportStatus("Import cancelled.");return;}
+   const existing=(await all("Products")).filter(p=>p.sourceImportId==="AAYPL-STOCK-20261212-V1");
+   if(existing.length&&!confirm("This workbook import already exists. Re-importing will update its imported records. Continue?")){setImportStatus("Import cancelled.");return;}
+   if(!confirm("Import "+productRows.length+" stock-master records, "+cats.length+" categories, "+productRows.filter(x=>x.opening!==null).length+" opening-stock batches and "+dailyEntries.length+" daily movements into Google Sheets? Items with missing/uncertain balances will be marked restricted.")){setImportStatus("Import cancelled.");return;}
    const saveChunks=async(collection,items,label)=>{
     let inserted=0,updated=0,errors=[];
     for(let i=0;i<items.length;i+=100){
      setImportStatus(label+" "+Math.min(i+100,items.length)+" / "+items.length+"…");
-     const result=await db.bulkSave(collection,items.slice(i,i+100));
+     const result=await inventoryAPI.bulkSave(collection,items.slice(i,i+100));
      inserted+=result.inserted||0;updated+=result.updated||0;
      if(result.errors?.length)errors.push(...result.errors);
     }
@@ -186,7 +185,7 @@ function App(){
  }catch(e){setError(e?.message||String(e));}finally{setBusy(false);}};
  const csvExport=()=>{const rows=[["Product","SKU","Category","Unit","Stock","Reorder Level","Purchase Rate","Selling Rate"],...stockByProduct.map(p=>[p.name,p.sku,categories.find(c=>c._id===p.categoryId)?.name||"",p.unit,p.stock,p.reorderLevel,p.purchaseRate,p.sellingRate])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="anoopam-stock-inventory.csv";a.click();URL.revokeObjectURL(a.href);};
  if(!signed)return <main className="login-shell"><div className="login-card"><div className="brand-mark">A</div><p className="eyebrow">ANOOPAM AYURVEDIC PHARMACY</p><h1>{authMode==="login"?"Welcome back":"Create staff account"}</h1><p className="muted">Secure inventory access for your team.</p><button type="button" className="google-button" onClick={startGoogleLogin} disabled={busy}><span className="google-g">G</span>{busy?"Connecting…":"Continue with Google"}</button><div className="login-divider"><span>OR CONTINUE WITH EMAIL</span></div><form onSubmit={startLogin}><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@company.com"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength="6" placeholder="Enter password"/></label>{authError&&<div className="error">{authError}</div>}<button className="primary full" disabled={busy}>{busy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}>{authMode==="login"?"New staff member? Create an account":"Already registered? Sign in"}</button><p className="tiny muted">Authentication is managed by Wix Members.</p></div></main>;
- return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><div><b>Anoopam Stock</b><small>INVENTORY CONTROL</small></div></div><div className="nav-label">WORKSPACE</div>{["Overview","Products","Stock batches","Stock movements","Categories","Suppliers","Reports","Import & Audit"].map((t,i)=><button key={t} className={"nav-item "+(tab===t?"active":"")} onClick={()=>setTab(t)}><span className="nav-icon">{["◫","▦","▤","↕","◈","♧","▥","⇧"][i]}</span>{t}</button>)}<div className="side-bottom"><div className="status-dot"/> Wix database connected<div className="tiny">Signed in as {email}</div><button className="logout" onClick={signOut}>↪ Sign out</button></div></aside>
+ return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><div><b>Anoopam Stock</b><small>INVENTORY CONTROL</small></div></div><div className="nav-label">WORKSPACE</div>{["Overview","Products","Stock batches","Stock movements","Categories","Suppliers","Reports","Import & Audit"].map((t,i)=><button key={t} className={"nav-item "+(tab===t?"active":"")} onClick={()=>setTab(t)}><span className="nav-icon">{["◫","▦","▤","↕","◈","♧","▥","⇧"][i]}</span>{t}</button>)}<div className="side-bottom"><div className="status-dot"/> Google Sheets database connected<div className="tiny">Signed in as {email}</div><button className="logout" onClick={signOut}>↪ Sign out</button></div></aside>
  <main className="main"><header className="topbar"><div><span className="eyebrow">INVENTORY MANAGEMENT</span><h2>{tab}</h2></div><div className="top-actions"><span className="today">{date(new Date())}</span><button className="primary" onClick={()=>open("stockin")}>＋ Stock in</button></div></header>
  {error&&<div className="error banner">{error}</div>}{notice&&<div className="success banner">{notice}</div>}{loading&&<div className="loading">Loading live inventory…</div>}
  {tab==="Overview"&&<><div className="welcome"><div><span className="eyebrow light">STOCK OVERVIEW</span><h1>Good inventory starts with clarity.</h1><p>Track quantities, batches and expiry from one workspace.</p></div><div className="welcome-art">✳</div></div><div className="stats"><Stat label="Active products" value={products.filter(p=>p.isActive).length} sub="Current active product records" icon="▦"/><Stat label="Usable stock units" value={stockByProduct.reduce((n,p)=>n+p.stock,0).toLocaleString("en-IN")} sub="Excludes expired batches" icon="◫"/><Stat label="Stock value" value={money(inventoryValue)} sub="At purchase rate" icon="₹"/><Stat label="Low stock alerts" value={lowStock.length} sub="At or below reorder level" icon="!" alert={lowStock.length>0}/></div><div className="grid-two"><section className="panel"><div className="panel-head"><div><h3>Low stock</h3><p>Products that need replenishment</p></div><button className="link" onClick={()=>{setTab("Products");setFilter("low");}}>View all →</button></div><ProductTable rows={lowStock.slice(0,6)} categories={categories} compact/></section><section className="panel"><div className="panel-head"><div><h3>Expiry watch</h3><p>Expiring within 90 days</p></div><button className="link" onClick={()=>setTab("Reports")}>View report →</button></div>{expiring.length?expiring.slice(0,6).map(b=><div className="expiry-row" key={b._id}><div><b>{productName(b.productId)}</b><small>Batch {b.batchNumber||"—"}</small></div><div className="right"><b>{b.onHand} units</b><small>{date(b.expiryDate)}</small></div></div>):<Empty text="No batches expiring in the next 90 days."/>}</section></div><section className="panel"><div className="panel-head"><div><h3>Recent stock movements</h3><p>Latest inventory activity</p></div><button className="link" onClick={()=>setTab("Stock movements")}>All movements →</button></div><MovementTable rows={[...moves].sort((a,b)=>new Date(b.movementDate)-new Date(a.movementDate)).slice(0,7)} productName={productName}/></section></>}
