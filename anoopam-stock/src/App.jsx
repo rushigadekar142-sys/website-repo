@@ -151,7 +151,7 @@ function App(){
     const entryDate=dateText(r[0]);
     const sourceEntryValid=check==="OK"&&oneDirection&&!!entryDate&&entryDate>=openingDate&&entryDate<=reportDate;
     if(!oneDirection)unmatched.push({row,code,reason:"Entry must contain exactly one positive IN or OUT quantity"});
-    const movement={_id:movementId(row),productId:productId(item.row),movementType:qin>0?"IN":"OUT",quantity:qin>0?qin:qout,unitCost:0,referenceNo:String(r[6]||("Excel Daily Entry row "+row)),movementDate:new Date(entryDate+"T00:00:00"),notes:String(r[7]||"Imported from Daily Entry"),sourceMovementId:"AAYPL-STOCK-20261212-V1-ROW"+row,sourceSheetRow:row,sourceEntryCheck:check,sourceEntryValid};
+    const movement={_id:movementId(row),productId:productId(item.row),movementType:qin>0?"IN":"OUT",quantity:qin>0?qin:qout,referenceNo:String(r[6]||("Excel Daily Entry row "+row)),movementDate:new Date(entryDate+"T00:00:00"),notes:String(r[7]||"Imported from Daily Entry"),sourceMovementId:"AAYPL-STOCK-20261212-V1-ROW"+row,sourceSheetRow:row,sourceEntryCheck:check,sourceEntryValid};
     if(item.opening!==null)movement.batchId=batchId(item.row);
     movements.push(movement);
    });
