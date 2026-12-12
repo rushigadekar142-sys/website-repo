@@ -1,9 +1,21 @@
+let authHeaderProvider = async () => null;
+
+export function configureInventoryAuth(provider) {
+  authHeaderProvider = typeof provider === "function"
+    ? provider
+    : async () => null;
+}
+
 const ENDPOINT = "/api/inventory";
 
 async function request(action, data = {}) {
+  const authHeader = await authHeaderProvider();
   const response = await fetch(ENDPOINT, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(authHeader ? { Authorization: authHeader } : {})
+    },
     credentials: "same-origin",
     cache: "no-store",
     body: JSON.stringify({ action, data })
