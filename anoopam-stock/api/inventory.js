@@ -102,7 +102,31 @@ export default async function handler(req, res) {
     try {
       payload = JSON.parse(raw);
     } catch {
-      throw new Error("Google Apps Script returned a non-JSON response.");
+      // Keep diagnostics useful without ever returning request credentials.
+      const contentType = upstream.headers.get("content-type") || "unknown";
+      const finalUrl = (() => {
+        try {
+          const url = new URL(upstream.url || scriptUrl);
+          return url.origin + url.pathname;
+        } catch {
+          return "unavailable";
+        }
+      })();
+      const preview = raw
+        .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+        .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\\s+/g, " ")
+        .trim()
+        .slice(0, 350);
+      const error = new Error(
+        "Google Apps Script response was not JSON. HTTP " +
+        upstream.status + "; content-type=" + contentType +
+        "; final-url=" + finalUrl +
+        "; response=" + (preview || "(empty)")
+      );
+      error.statusCode = 502;
+      throw error;
     }
 
     if (!payload.success) {
