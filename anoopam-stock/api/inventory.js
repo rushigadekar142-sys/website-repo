@@ -112,13 +112,11 @@ export default async function handler(req, res) {
           return "unavailable";
         }
       })();
-      const preview = raw
-        .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-        .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
-        .replace(/<[^>]*>/g, " ")
-        .replace(/\\s+/g, " ")
-        .trim()
-        .slice(0, 350);
+      const preview = raw.slice(0, 350)
+        .split(String.fromCharCode(10)).join(" ")
+        .split(String.fromCharCode(13)).join(" ")
+        .split(String.fromCharCode(9)).join(" ")
+        .trim();
       const error = new Error(
         "Google Apps Script response was not JSON. HTTP " +
         upstream.status + "; content-type=" + contentType +
