@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { inventoryAPI } from "./inventory-api.js";
+import { inventoryAPI, configureInventoryAuth } from "./inventory-api.js";
 import { createClient, OAuthStrategy, EMPTY_TOKENS } from "@wix/sdk";
 
 const CLIENT_ID = import.meta.env.VITE_WIX_CLIENT_ID;
@@ -14,6 +14,15 @@ function readTokens() {
 const client = CLIENT_ID ? createClient({
   auth: OAuthStrategy({ clientId: CLIENT_ID, siteId: SITE_ID, tokens: readTokens() })
 }) : null;
+
+if (client) {
+  configureInventoryAuth(async () => {
+    const result = await client.auth.getAuthHeaders();
+    return result?.headers?.Authorization ||
+      result?.headers?.authorization ||
+      null;
+  });
+}
 const COLLECTIONS = ["Products", "Categories", "Suppliers", "StockBatches", "StockMovements", "StockImportAudit"];
 const money = n => n===undefined||n===null||n===""?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(n)||0);
 const date = v => v ? new Date(v).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
