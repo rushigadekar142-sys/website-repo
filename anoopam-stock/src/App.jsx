@@ -5,11 +5,14 @@ import { items as dataItems } from "@wix/data";
 const CLIENT_ID = import.meta.env.VITE_WIX_CLIENT_ID;
 const SITE_ID = "6d70170c-a79e-44b2-a630-df6d969c9207";
 const STORE_KEY = "anoopam-stock-wix-session";
-const tokenStorage = {
-  getTokens() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null") || EMPTY_TOKENS; } catch { return EMPTY_TOKENS; } },
-  setTokens(tokens) { localStorage.setItem(STORE_KEY, JSON.stringify(tokens)); }
-};
-const client = CLIENT_ID ? createClient({ auth: OAuthStrategy({ clientId: CLIENT_ID, tokenStorage }) }) : null;
+const OAUTH_KEY = "anoopam-stock-wix-oauth";
+function readTokens() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null") || EMPTY_TOKENS; }
+  catch { return EMPTY_TOKENS; }
+}
+const client = CLIENT_ID ? createClient({
+  auth: OAuthStrategy({ clientId: CLIENT_ID, siteId: SITE_ID, tokens: readTokens() })
+}) : null;
 const db = client ? client.use(dataItems) : null;
 const COLLECTIONS = ["Products", "Categories", "Suppliers", "StockBatches", "StockMovements"];
 const money = n => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(n)||0);
@@ -30,6 +33,30 @@ function App(){
  const [notice,setNotice]=useState("");
  const load=async()=>{if(!db)return;setLoading(true);setError("");try{const vals=await Promise.all(COLLECTIONS.map(all));setProducts(vals[0]);setCategories(vals[1]);setSuppliers(vals[2]);setBatches(vals[3]);setMoves(vals[4]);}catch(e){setError(e?.message||String(e));}finally{setLoading(false);}};
  useEffect(()=>{if(signed)load();},[signed]);
+ useEffect(()=>{
+  if(!client || !window.location.hash || !/(^|[&#])(code|error)=/.test(window.location.hash)) return;
+  const finishGoogleLogin=async()=>{
+   setBusy(true);setAuthError("");
+   try{
+    const oauthData=JSON.parse(localStorage.getItem(OAUTH_KEY)||"null");
+    if(!oauthData) throw new Error("Google sign-in session expired. Please try again.");
+    const returned=client.auth.parseFromUrl();
+    if(returned.error) throw new Error(returned.errorDescription||returned.error);
+    if(!returned.code||!returned.state) throw new Error("Wix did not return a valid sign-in code.");
+    const tokens=await client.auth.getMemberTokens(returned.code,returned.state,oauthData);
+    client.auth.setTokens(tokens);
+    localStorage.setItem(STORE_KEY,JSON.stringify(tokens));
+    localStorage.removeItem(OAUTH_KEY);
+    window.history.replaceState({},document.title,window.location.pathname+window.location.search);
+    setSigned(true);
+   }catch(e){
+    localStorage.removeItem(OAUTH_KEY);
+    setAuthError(e?.message||"Google sign-in could not be completed.");
+    window.history.replaceState({},document.title,window.location.pathname+window.location.search);
+   }finally{setBusy(false);}
+  };
+  finishGoogleLogin();
+ },[]);
  const productName=id=>products.find(p=>p._id===id)?.name||"Unknown product";
  const supplierName=id=>suppliers.find(p=>p._id===id)?.name||"—";
  const movementQty=(batchId)=>moves.filter(m=>m.batchId===batchId).reduce((n,m)=>n+(m.movementType==="IN"||m.movementType==="ADJUSTMENT_IN"?Number(m.quantity)||0:-(Number(m.quantity)||0)),0);
@@ -40,7 +67,8 @@ function App(){
  const expiring=batchRows.filter(b=>b.expiryDate&&b.expiryDate>=today()&&b.expiryDate<=new Date(Date.now()+90*86400000).toISOString().slice(0,10)&&b.onHand>0);
  const inventoryValue=stockByProduct.reduce((n,p)=>n+p.stock*(Number(p.purchaseRate)||0),0);
  const filteredProducts=useMemo(()=>{let a=[...stockByProduct];if(search)a=a.filter(p=>[p.name,p.sku,p.genericName,p.manufacturer].join(" ").toLowerCase().includes(search.toLowerCase()));if(filter==="low")a=a.filter(p=>p.stock<=Number(p.reorderLevel||0));if(filter==="in")a=a.filter(p=>p.stock>0);a.sort((x,y)=>sort==="stock"?x.stock-y.stock:sort==="value"?(y.stock*(y.purchaseRate||0))-(x.stock*(x.purchaseRate||0)):String(x.name||"").localeCompare(String(y.name||"")));return a;},[stockByProduct,search,sort,filter]);
- const startLogin=async e=>{e.preventDefault();setBusy(true);setAuthError("");try{if(!client)throw new Error("Wix client is not configured. Add VITE_WIX_CLIENT_ID in Vercel.");const result=authMode==="login"?await client.auth.login({email,password}):await client.auth.register({email,password});if(result.state==="SUCCESS"&&result.sessionToken){const tokens=await client.auth.getMemberTokensForDirectLogin(result.sessionToken);client.auth.setTokens(tokens);setSigned(true);}else if(result.state==="EMAIL_VERIFICATION_REQUIRED")setAuthError("Check your email for the verification code, then complete verification in your Wix member settings.");else if(result.state==="OWNER_APPROVAL_REQUIRED")setAuthError("Your account is awaiting site owner approval.");else setAuthError(result.error||result.errorCode||"Unable to sign in.");}catch(e){setAuthError(e?.message||String(e));}finally{setBusy(false);}};
+ const startLogin=async e=>{e.preventDefault();setBusy(true);setAuthError("");try{if(!client)throw new Error("Wix client is not configured. Add VITE_WIX_CLIENT_ID in Vercel.");const result=authMode==="login"?await client.auth.login({email,password}):await client.auth.register({email,password});if(result.loginState==="SUCCESS"&&result.data?.sessionToken){const tokens=await client.auth.getMemberTokensForDirectLogin(result.data.sessionToken);client.auth.setTokens(tokens);localStorage.setItem(STORE_KEY,JSON.stringify(tokens));setSigned(true);}else if(result.loginState==="EMAIL_VERIFICATION_REQUIRED")setAuthError("Check your email for the verification code, then complete verification to sign in.");else if(result.loginState==="OWNER_APPROVAL_REQUIRED")setAuthError("Your account is awaiting site owner approval.");else setAuthError(result.error||result.errorCode||"Unable to sign in. Check your email and password.");}catch(e){setAuthError(e?.message||String(e));}finally{setBusy(false);}};
+ const startGoogleLogin=async()=>{setBusy(true);setAuthError("");try{if(!client)throw new Error("Wix client is not configured. Add VITE_WIX_CLIENT_ID in Vercel.");const callbackUri=window.location.origin+"/";const oauthData=client.auth.generateOAuthData(callbackUri,window.location.href);localStorage.setItem(OAUTH_KEY,JSON.stringify(oauthData));const {authUrl}=await client.auth.getAuthUrl(oauthData,{idp:"google"});window.location.assign(authUrl);}catch(e){localStorage.removeItem(OAUTH_KEY);setAuthError(e?.message||"Unable to start Google sign-in.");setBusy(false);}};
  const signOut=async()=>{try{await client.auth.logout();}catch{}localStorage.removeItem(STORE_KEY);location.reload();};
  const open=(kind,data={})=>{setForm(data);setModal(kind);setNotice("");};
  const save=async e=>{e.preventDefault();setBusy(true);setError("");try{
@@ -53,7 +81,7 @@ function App(){
   setModal("");await load();setNotice("Saved successfully.");
  }catch(e){setError(e?.message||String(e));}finally{setBusy(false);}};
  const csvExport=()=>{const rows=[["Product","SKU","Category","Unit","Stock","Reorder Level","Purchase Rate","Selling Rate"],...stockByProduct.map(p=>[p.name,p.sku,categories.find(c=>c._id===p.categoryId)?.name||"",p.unit,p.stock,p.reorderLevel,p.purchaseRate,p.sellingRate])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="anoopam-stock-inventory.csv";a.click();URL.revokeObjectURL(a.href);};
- if(!signed)return <main className="login-shell"><div className="login-card"><div className="brand-mark">A</div><p className="eyebrow">ANOOPAM AYURVEDIC PHARMACY</p><h1>{authMode==="login"?"Welcome back":"Create staff account"}</h1><p className="muted">Secure inventory access for your team.</p><form onSubmit={startLogin}><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@company.com"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength="6" placeholder="Enter password"/></label>{authError&&<div className="error">{authError}</div>}<button className="primary full" disabled={busy}>{busy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}>{authMode==="login"?"New staff member? Create an account":"Already registered? Sign in"}</button><p className="tiny muted">Authentication is managed by Wix Members.</p></div></main>;
+ if(!signed)return <main className="login-shell"><div className="login-card"><div className="brand-mark">A</div><p className="eyebrow">ANOOPAM AYURVEDIC PHARMACY</p><h1>{authMode==="login"?"Welcome back":"Create staff account"}</h1><p className="muted">Secure inventory access for your team.</p><button type="button" className="google-button" onClick={startGoogleLogin} disabled={busy}><span className="google-g">G</span>{busy?"Connecting…":"Continue with Google"}</button><div className="login-divider"><span>OR CONTINUE WITH EMAIL</span></div><form onSubmit={startLogin}><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@company.com"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength="6" placeholder="Enter password"/></label>{authError&&<div className="error">{authError}</div>}<button className="primary full" disabled={busy}>{busy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}>{authMode==="login"?"New staff member? Create an account":"Already registered? Sign in"}</button><p className="tiny muted">Authentication is managed by Wix Members.</p></div></main>;
  return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><div><b>Anoopam Stock</b><small>INVENTORY CONTROL</small></div></div><div className="nav-label">WORKSPACE</div>{["Overview","Products","Stock batches","Stock movements","Categories","Suppliers","Reports"].map((t,i)=><button key={t} className={"nav-item "+(tab===t?"active":"")} onClick={()=>setTab(t)}><span className="nav-icon">{["◫","▦","▤","↕","◈","♧","▥"][i]}</span>{t}</button>)}<div className="side-bottom"><div className="status-dot"/> Wix database connected<div className="tiny">Signed in as {email}</div><button className="logout" onClick={signOut}>↪ Sign out</button></div></aside>
  <main className="main"><header className="topbar"><div><span className="eyebrow">INVENTORY MANAGEMENT</span><h2>{tab}</h2></div><div className="top-actions"><span className="today">{date(new Date())}</span><button className="primary" onClick={()=>open("stockin")}>＋ Stock in</button></div></header>
  {error&&<div className="error banner">{error}</div>}{notice&&<div className="success banner">{notice}</div>}{loading&&<div className="loading">Loading live inventory…</div>}
