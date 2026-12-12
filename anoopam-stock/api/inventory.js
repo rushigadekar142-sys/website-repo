@@ -1,5 +1,4 @@
 // Vercel serverless function for Anoopam Stock.
-// Wix member authentication is verified server-side before any Sheets operation.
 // Required Vercel env vars:
 // GOOGLE_APPS_SCRIPT_URL
 // INVENTORY_API_SECRET
@@ -14,23 +13,25 @@ const ALLOWED_ACTIONS = new Set([
   "collection.bulkSave"
 ]);
 
+function getAuthorizationHeader(req) {
+  const value = req.headers.authorization || req.headers.Authorization;
+  if (!value) return "";
+  return String(value).replace(/^Bearer\s+/i, "").trim();
+}
+
 async function verifyWixMember(req) {
-  const rawAuthorization = req.headers.authorization || req.headers.Authorization;
-  if (!rawAuthorization) {
+  const authorization = getAuthorizationHeader(req);
+  if (!authorization) {
     const error = new Error("Please sign in with your authorized Wix member account.");
     error.statusCode = 401;
     throw error;
   }
 
-  const authorization = String(rawAuthorization).replace(/^Bearer\\s+/i, "");
   const response = await fetch(
     "https://www.wixapis.com/members/v1/members/my?fieldsets=FULL",
     {
       method: "GET",
-      headers: {
-        Authorization: authorization,
-        Accept: "application/json"
-      },
+      headers: { Authorization: authorization, Accept: "application/json" },
       cache: "no-store"
     }
   );
@@ -43,18 +44,19 @@ async function verifyWixMember(req) {
 
   const payload = await response.json();
   const member = payload.member || {};
-  const email = String(
-    member.loginEmail ||
-    member.contact?.emails?.[0] ||
-    ""
-  ).trim().toLowerCase();
+  const emails = Array.isArray(member.contact?.emails)
+    ? member.contact.emails.map(item => typeof item === "string" ? item : item?.email)
+    : [];
+  const email = String(member.loginEmail || emails.find(Boolean) || "")
+    .trim()
+    .toLowerCase();
 
   const allowedEmails = String(process.env.INVENTORY_ALLOWED_EMAILS || "")
     .split(",")
     .map(value => value.trim().toLowerCase())
     .filter(Boolean);
 
-  if (!email || allowedEmails.length === 0 || !allowedEmails.includes(email)) {
+  if (!email || !allowedEmails.includes(email)) {
     const error = new Error("This Wix member account is not authorized to access Anoopam Stock.");
     error.statusCode = 403;
     throw error;
@@ -72,14 +74,11 @@ export default async function handler(req, res) {
 
   try {
     const { action, data = {} } = req.body || {};
-
     if (!ALLOWED_ACTIONS.has(action)) {
       return res.status(400).json({ success: false, error: "Unsupported action" });
     }
 
-    // Do not rely on the frontend's logged-in state. Verify the Wix token here.
     const member = await verifyWixMember(req);
-
     const scriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
     const secret = process.env.INVENTORY_API_SECRET;
 
@@ -109,7 +108,7 @@ export default async function handler(req, res) {
     if (!payload.success) {
       return res.status(400).json({
         success: false,
-        error: payload.error || payload.data?.error || "Google Sheets operation failed."
+        error: payload.error || "Google Sheets operation failed."
       });
     }
 
