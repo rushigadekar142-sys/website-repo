@@ -102,7 +102,7 @@ function App(){
    const productRows=sourceRows.map(({r,row})=>{
     const code=String(r[0]).trim(),category=String(r[1]||"").trim(),rawName=String(r[2]||"").trim(),unit=String(r[3]||"").trim();
     const verification=String(r[8]||"");
-    const restricted=["no use","discontinued/deleted","old unused chemicals"].includes(category.toLowerCase())||/do not issue|opening missing/i.test(verification)||/verify/i.test(unit);
+    const restricted=["no use","discontinued/deleted","old unused chemicals","third party stock"].includes(category.toLowerCase())||opening===null||(closing!==null&&closing<0)||/do not issue|opening missing/i.test(verification)||/verify/i.test(unit);
     const opening=typeof r[5]==="number"&&Number.isFinite(r[5])?r[5]:null;
     const earlier=typeof r[6]==="number"&&Number.isFinite(r[6])?r[6]:null;
     const closing=typeof r[12]==="number"&&Number.isFinite(r[12])?r[12]:null;
