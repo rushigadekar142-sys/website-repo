@@ -43,3 +43,21 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 @media(max-width:1100px){.main{padding:27px 24px}}
 @media(max-width:720px){.sidebar{width:70px;padding:18px 8px}.brand-mark{box-shadow:none}.main{margin-left:70px;padding:20px 14px 42px}.topbar h2{font-size:22px}.welcome{border-radius:15px;padding:23px 20px;min-height:140px}.welcome h1{font-size:19px}.welcome-art{font-size:58px}.stat{border-radius:12px;padding:13px}.panel{border-radius:12px;padding:15px}.stats{gap:9px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Brand-primary correction: replace dark-green brand surfaces with orange */
+.sidebar{background:linear-gradient(155deg,#FF5A22 0%,#f04d18 100%);color:#fff;border-right:0;box-shadow:8px 0 32px rgba(255,90,34,.12)}
+.sidebar .brand-mark{background:#fff;color:#FF5A22;box-shadow:0 8px 22px rgba(130,45,12,.16)}
+.sidebar .brand small,.sidebar .nav-label{color:rgba(255,255,255,.72)}
+.sidebar .nav-item{color:rgba(255,255,255,.88)}
+.sidebar .nav-item:hover,.sidebar .nav-item.active{background:rgba(255,255,255,.19);color:#fff;box-shadow:inset 3px 0 0 #fff}
+.sidebar .nav-item.active .nav-icon{color:#fff}
+.sidebar .side-bottom{border-color:rgba(255,255,255,.28);color:rgba(255,255,255,.9)}
+.sidebar .side-bottom .tiny{color:rgba(255,255,255,.7)}
+.sidebar .logout{color:#fff}
+.sidebar .logout:hover{color:#FFEAD3}
+.welcome{background:linear-gradient(112deg,#FF5A22 0%,#ff6b36 58%,#f04d18 100%);box-shadow:0 14px 35px rgba(255,90,34,.18)}
+.welcome:before{background:radial-gradient(circle,rgba(255,234,211,.55),rgba(255,234,211,0) 70%)}
+.welcome:after{background:radial-gradient(circle,rgba(255,255,255,.2),transparent 70%)}
+.welcome .eyebrow{color:#FFEAD3}
+.welcome h1,.welcome p{color:#fff}
+.welcome-art{color:#FFEAD3;opacity:.85;filter:drop-shadow(0 8px 20px rgba(125,42,10,.16))}
