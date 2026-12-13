@@ -36,7 +36,15 @@ function summarizeList(data) {
     const total = Number(data.total);
     return { shape: "items", count: Number.isFinite(total) ? total : data.items.length };
   }
-  if (Array.isArray(data?.records)) return { shape: "records", count: data.records.length };
+  if (Array.isArray(data?.records)) {
+    const metadata = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (key !== "records" && (value === null || ["string", "number", "boolean"].includes(typeof value))) {
+        metadata[key] = value;
+      }
+    }
+    return { shape: "records", count: data.records.length, keys: Object.keys(data), metadata };
+  }
   if (Array.isArray(data?.results)) return { shape: "results", count: data.results.length };
   return {
     shape: data === null ? "null" : typeof data,
