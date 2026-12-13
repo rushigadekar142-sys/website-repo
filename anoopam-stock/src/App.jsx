@@ -266,7 +266,34 @@ function App(){
  {error&&<div className="error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setModal("")}>Cancel</button><button className="primary" disabled={busy}>{busy?"Saving…":"Save entry"}</button></div></form></div>}
  </div>{showIntro&&<SplashIntro key={introKey} />}</>;
 }
-function SplashIntro(){return <div className="intro-screen" aria-label="Anoopam Stock loading animation"><div className="intro-glow intro-glow-one"/><div className="intro-glow intro-glow-two"/><img className="intro-logo" src={logoSrc} alt="Anoopam Stock"/><div className="intro-wordmark" aria-label="ANOOPAM STOCK"><span className="intro-letter" style={{animationDelay:"0.25s"}}>A</span><span className="intro-letter" style={{animationDelay:"0.5s"}}>N</span><span className="intro-letter" style={{animationDelay:"0.75s"}}>O</span><span className="intro-letter" style={{animationDelay:"1s"}}>O</span><span className="intro-letter" style={{animationDelay:"1.25s"}}>P</span><span className="intro-letter" style={{animationDelay:"1.5s"}}>A</span><span className="intro-letter" style={{animationDelay:"1.75s"}}>M</span><span className="intro-letter intro-space"> </span><span className="intro-letter intro-stock" style={{animationDelay:"2.05s"}}>S</span><span className="intro-letter intro-stock" style={{animationDelay:"2.3s"}}>T</span><span className="intro-letter intro-stock" style={{animationDelay:"2.55s"}}>O</span><span className="intro-letter intro-stock" style={{animationDelay:"2.8s"}}>C</span><span className="intro-letter intro-stock" style={{animationDelay:"3.05s"}}>K</span></div><div className="intro-caption">INVENTORY CONTROL</div></div>;}
+function SplashIntro(){
+ useEffect(()=>{
+  let context,source,disposed=false;
+  const playWhoosh=async()=>{
+   try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)return;
+    context=new AudioContextClass();
+    if(context.state==="suspended")await context.resume();
+    if(disposed)return;
+    const duration=4,now=context.currentTime;
+    const buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
+    const samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    source=context.createBufferSource();source.buffer=buffer;
+    const filter=context.createBiquadFilter();filter.type="bandpass";filter.Q.setValueAtTime(.55,now);filter.frequency.setValueAtTime(420,now);filter.frequency.exponentialRampToValueAtTime(2800,now+1.65);filter.frequency.exponentialRampToValueAtTime(620,now+duration);
+    const volume=context.createGain();volume.gain.setValueAtTime(.0001,now);volume.gain.exponentialRampToValueAtTime(.16,now+.65);volume.gain.setValueAtTime(.13,now+2.1);volume.gain.exponentialRampToValueAtTime(.0001,now+duration);
+    const pan=context.createStereoPanner?context.createStereoPanner():null;
+    if(pan){pan.pan.setValueAtTime(-.9,now);pan.pan.linearRampToValueAtTime(.9,now+duration);source.connect(filter);filter.connect(volume);volume.connect(pan);pan.connect(context.destination);}
+    else{source.connect(filter);filter.connect(volume);volume.connect(context.destination);}
+    source.start(now);source.stop(now+duration);
+   }catch{/* Sound is optional; never interrupt the intro if audio is unavailable or blocked. */}
+  };
+  playWhoosh();
+  return()=>{disposed=true;try{source?.stop();}catch{}try{context?.close();}catch{}};
+ },[]);
+ return <div className="intro-screen" aria-label="Anoopam Stock loading animation"><div className="intro-glow intro-glow-one"/><div className="intro-glow intro-glow-two"/><img className="intro-logo" src={logoSrc} alt="Anoopam Stock"/><div className="intro-wordmark" aria-label="ANOOPAM STOCK"><span className="intro-letter" style={{animationDelay:"0.25s"}}>A</span><span className="intro-letter" style={{animationDelay:"0.5s"}}>N</span><span className="intro-letter" style={{animationDelay:"0.75s"}}>O</span><span className="intro-letter" style={{animationDelay:"1s"}}>O</span><span className="intro-letter" style={{animationDelay:"1.25s"}}>P</span><span className="intro-letter" style={{animationDelay:"1.5s"}}>A</span><span className="intro-letter" style={{animationDelay:"1.75s"}}>M</span><span className="intro-letter intro-space"> </span><span className="intro-letter intro-stock" style={{animationDelay:"2.05s"}}>S</span><span className="intro-letter intro-stock" style={{animationDelay:"2.3s"}}>T</span><span className="intro-letter intro-stock" style={{animationDelay:"2.55s"}}>O</span><span className="intro-letter intro-stock" style={{animationDelay:"2.8s"}}>C</span><span className="intro-letter intro-stock" style={{animationDelay:"3.05s"}}>K</span></div><div className="intro-caption">INVENTORY CONTROL</div></div>;
+}
 function Stat({label,value,sub,icon="◫",alert=false}){return <div className="stat"><div className={"stat-icon "+(alert?"alert":"")}>{icon}</div><div><span>{label}</span><strong>{value}</strong><small>{sub}</small></div></div>}
 function Empty({text}){return <div className="empty"><span>◇</span><p>{text}</p></div>}
 function ProductTable({rows,categories,compact=false,onEdit,onDelete}){return <table><thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Reorder at</th><th>Purchase rate</th>{!compact&&<th>Selling rate</th>}{!compact&&<th>Actions</th>}</tr></thead><tbody>{rows.map(p=><tr key={p._id}><td><b>{p.name}</b><small>{p.sourceItemCode?("Code "+p.sourceItemCode+" · "+(p.unit||"")):(p.sku||p.genericName||"No SKU")}{p.isIssueRestricted?" · REVIEW / RESTRICTED":""}</small></td><td>{categories.find(c=>c._id===p.categoryId)?.name||"—"}</td><td><b className="num">{p.stock??0} {p.unit||""}</b></td><td>{p.reorderLevel||0}</td><td>{money(p.purchaseRate)}</td>{!compact&&<td>{money(p.sellingRate)}</td>}{!compact&&<td><button className="link" onClick={()=>onEdit?.(p)}>Edit</button> <button className="link danger-text" onClick={()=>onDelete?.(p)}>Delete</button></td>}</tr>)}</tbody>{!rows.length&&<tfoot><tr><td colSpan="7"><Empty text="No products match this view. Add a product to get started."/></td></tr></tfoot>}</table>}
