@@ -99,3 +99,15 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 @keyframes intro-caption-reveal{to{opacity:1}}
 @media(max-width:600px){.intro-brand-track{gap:12px}.intro-logo{width:clamp(120px,32vw,190px)}.intro-wordmark{font-size:clamp(18px,5vw,28px);letter-spacing:.055em}.intro-caption{top:calc(50% + 58px);letter-spacing:.22em}}
 @media(prefers-reduced-motion:reduce){.intro-brand-track{animation:intro-brand-travel 4s linear both}.intro-logo{animation:intro-screen-in .6s ease-out both;opacity:1}.intro-wordmark{animation:intro-wordmark-follow 4s linear both}.intro-caption{animation:intro-caption-reveal .5s ease-out .3s both}.intro-screen{animation:intro-screen-in .2s ease-out both}}
+
+/* Correction: logo travels independently; wordmark stays fixed at screen center */
+.intro-brand-track{display:none!important}
+.intro-screen .intro-logo{position:absolute!important;left:0!important;top:50%!important;width:clamp(180px,28vw,390px)!important;height:auto!important;transform-origin:50% 50%;will-change:transform,opacity;animation:intro-logo-sweep 4s cubic-bezier(.42,0,.22,1) both!important}
+.intro-screen .intro-wordmark{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;display:flex;align-items:center;justify-content:center;width:max-content;max-width:94vw;white-space:nowrap;text-align:center;font:800 clamp(25px,4.1vw,54px)/1.1 Manrope,system-ui,sans-serif;letter-spacing:.1em;color:#fff;opacity:1;clip-path:none;filter:none;gap:0;z-index:2}
+.intro-screen .intro-letter{display:inline-block;opacity:0;filter:blur(7px);transform:translateY(8px);animation:intro-letter-reveal .38s ease-out both}
+.intro-screen .intro-stock{color:#ff8a00}
+.intro-screen .intro-space{width:.32em;animation:none;opacity:1;filter:none;transform:none}
+@keyframes intro-logo-sweep{0%{opacity:0;transform:translate3d(-125vw,-50%,0) rotate(-35deg) scale(.72)}7%{opacity:1}100%{opacity:1;transform:translate3d(125vw,-50%,0) rotate(685deg) scale(.82)}}
+@keyframes intro-letter-reveal{0%{opacity:0;filter:blur(7px);transform:translateY(8px)}100%{opacity:1;filter:blur(0);transform:translateY(0)}}
+@media(max-width:600px){.intro-screen .intro-logo{width:clamp(120px,32vw,190px)!important}.intro-screen .intro-wordmark{font-size:clamp(18px,5vw,28px);letter-spacing:.055em;max-width:96vw}}
+@media(prefers-reduced-motion:reduce){.intro-screen .intro-logo{animation:intro-screen-in .6s ease-out both!important;opacity:1}.intro-screen .intro-letter{animation:intro-screen-in .4s ease-out both}}
