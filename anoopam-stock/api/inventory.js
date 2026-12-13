@@ -93,21 +93,49 @@ export default async function handler(req, res) {
       });
     }
 
-    // Apps Script already implements the same contract as the website:
-    // { token, action: "collection.*", data: { collection, record/id/records } }.
-    // Preserve the action and data envelope exactly; only add the server-side secret.
-    if (action !== "health" && !data.collection) {
-      return res.status(400).json({
-        success: false,
-        error: "Inventory request is missing its collection."
-      });
-    }
-
+    // Translate the website contract to the deployed Apps Script v2.0
+    // Structure-A contract. The GitHub Code.gs copy is legacy and is not the
+    // version deployed to the user's Apps Script endpoint.
+    const scriptActions = {
+      "collection.list": "list",
+      "collection.create": "insert",
+      "collection.update": "update",
+      "collection.delete": "delete",
+      "collection.bulkSave": "bulkUpsert"
+    };
+    const scriptAction = scriptActions[action];
     const scriptRequest = {
       token: secret,
-      action,
-      data
+      action: scriptAction,
+      collection: data.collection
     };
+
+    if (action === "collection.list") {
+      Object.assign(scriptRequest, {
+        filters: data.filters,
+        search: data.search,
+        sortBy: data.sortBy,
+        descending: data.descending,
+        limit: data.limit,
+        offset: data.offset
+      });
+    } else if (action === "collection.create") {
+      scriptRequest.record = data.record;
+    } else if (action === "collection.update") {
+      scriptRequest.id = data.id || data.record?._id;
+      scriptRequest.record = data.record;
+    } else if (action === "collection.delete") {
+      scriptRequest.id = data.id;
+    } else if (action === "collection.bulkSave") {
+      scriptRequest.records = data.records;
+    }
+
+    if (!scriptAction || !scriptRequest.collection) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid inventory request: action or collection is missing."
+      });
+    }
 
     const upstream = await fetch(scriptUrl, {
       method: "POST",
