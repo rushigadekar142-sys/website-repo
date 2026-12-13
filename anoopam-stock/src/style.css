@@ -81,15 +81,16 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 .login-card .brand-mark{width:76px;height:76px;border-radius:19px;padding:7px}
 
 
-/* Anoopam Stock: continuous fast logo sweep with smooth ease-out */
-.intro-screen{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(8,15,13,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);isolation:isolate;animation:intro-screen-in .3s ease-out both}
-.intro-glow{position:absolute;width:min(65vw,720px);aspect-ratio:1;border-radius:50%;filter:blur(100px);opacity:.22;pointer-events:none;z-index:-1}
+/* Anoopam Stock: slower logo sweep, overlapping title reveal and frosted-glass backdrop */
+.intro-screen{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,rgba(7,13,12,.64),rgba(14,19,17,.48));backdrop-filter:blur(30px) saturate(145%) brightness(.78);-webkit-backdrop-filter:blur(30px) saturate(145%) brightness(.78);isolation:isolate;animation:intro-screen-in .35s ease-out both}
+.intro-screen:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.12),transparent 34%,rgba(255,255,255,.035) 70%,transparent);border:1px solid rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 90px rgba(255,255,255,.035)}
+.intro-glow{position:absolute;width:min(65vw,720px);aspect-ratio:1;border-radius:50%;filter:blur(110px);opacity:.2;pointer-events:none;z-index:-1}
 .intro-glow-one{background:#ff8a00;top:-35%;left:-15%}
 .intro-glow-two{background:#ed3210;right:-20%;bottom:-42%}
-.intro-logo{position:absolute;left:50%;top:50%;width:clamp(220px,36vw,500px);height:auto;object-fit:contain;filter:drop-shadow(0 18px 42px rgba(255,92,0,.3));will-change:transform,opacity;animation:intro-logo-sweep 1.55s cubic-bezier(.12,.78,.2,1) both}
-.intro-wordmark{position:absolute;left:50%;top:50%;width:max-content;max-width:92vw;transform:translate(-50%,-50%) scale(.94);font:800 clamp(27px,5vw,58px)/1.1 Manrope,system-ui,sans-serif;letter-spacing:.12em;color:#fff;text-align:center;white-space:nowrap;opacity:0;animation:intro-title-reveal .7s cubic-bezier(.2,.75,.25,1) 1.48s both}
+.intro-logo{position:absolute;left:50%;top:50%;width:clamp(220px,36vw,500px);height:auto;object-fit:contain;filter:drop-shadow(0 18px 42px rgba(255,92,0,.32));will-change:transform,opacity;animation:intro-logo-sweep 2.05s cubic-bezier(.42,0,.22,1) both}
+.intro-wordmark{position:absolute;left:50%;top:50%;width:max-content;max-width:92vw;transform:translate(-50%,-50%) scale(.94);font:800 clamp(27px,5vw,58px)/1.1 Manrope,system-ui,sans-serif;letter-spacing:.12em;color:#fff;text-align:center;white-space:nowrap;opacity:0;animation:intro-title-reveal .7s cubic-bezier(.2,.75,.25,1) 1.02s both}
 .intro-wordmark span{color:#ff8a00}
-.intro-caption{position:absolute;left:50%;top:calc(50% + clamp(34px,5vw,48px));transform:translateX(-50%);width:max-content;max-width:90vw;font:600 10px/1.4 Manrope,system-ui,sans-serif;letter-spacing:.34em;color:rgba(255,255,255,.62);text-align:center;opacity:0;animation:intro-caption-reveal .55s ease-out 1.8s both}
+.intro-caption{position:absolute;left:50%;top:calc(50% + clamp(34px,5vw,48px));transform:translateX(-50%);width:max-content;max-width:90vw;font:600 10px/1.4 Manrope,system-ui,sans-serif;letter-spacing:.34em;color:rgba(255,255,255,.72);text-align:center;opacity:0;animation:intro-caption-reveal .55s ease-out 1.32s both}
 @keyframes intro-screen-in{from{opacity:0}to{opacity:1}}
 @keyframes intro-logo-sweep{
   0%{opacity:0;transform:translate3d(-120vw,-50%,0) rotate(-35deg) scale(.72)}
