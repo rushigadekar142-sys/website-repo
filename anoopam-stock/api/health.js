@@ -65,13 +65,31 @@ export default async function handler(req, res) {
     const health = await callAppsScript(scriptUrl, token, { action: "health" });
     const results = await Promise.all(COLLECTIONS.map(async collection => {
       try {
-        const data = await callAppsScript(scriptUrl, token, {
+        const first = await callAppsScript(scriptUrl, token, {
           action: "collection.list",
           collection,
           page: 1,
           pageSize: 500
         });
-        return [collection, summarizeList(data)];
+        const firstRecords = Array.isArray(first?.records) ? first.records : [];
+        const total = Number(first?.total) || firstRecords.length;
+        const totalPages = Math.max(1, Number(first?.totalPages) ||
+          Math.ceil(total / (Number(first?.pageSize) || 500)));
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, index) => index + 2)
+            .map(async page => {
+              const next = await callAppsScript(scriptUrl, token, {
+                action: "collection.list",
+                collection,
+                page,
+                pageSize: 500
+              });
+              if (!Array.isArray(next?.records)) throw new Error("Invalid page " + page);
+              return next.records;
+            })
+        );
+        const loaded = firstRecords.length + rest.reduce((sum, records) => sum + records.length, 0);
+        return [collection, { total, loaded, totalPages, complete: loaded === total }];
       } catch (error) {
         return [collection, { error: error?.message || "List failed" }];
       }
