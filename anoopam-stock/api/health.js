@@ -37,13 +37,11 @@ function summarizeList(data) {
     return { shape: "items", count: Number.isFinite(total) ? total : data.items.length };
   }
   if (Array.isArray(data?.records)) {
-    const metadata = {};
-    for (const [key, value] of Object.entries(data)) {
-      if (key !== "records" && (value === null || ["string", "number", "boolean"].includes(typeof value))) {
-        metadata[key] = value;
-      }
-    }
-    return { shape: "records", count: data.records.length, keys: Object.keys(data), metadata };
+    return {
+      count: Number(data.total) || data.records.length,
+      pageSize: Number(data.pageSize) || data.records.length,
+      totalPages: Number(data.totalPages) || 1
+    };
   }
   if (Array.isArray(data?.results)) return { shape: "results", count: data.results.length };
   return {
@@ -71,7 +69,7 @@ export default async function handler(req, res) {
           action: "collection.list",
           collection,
           page: 1,
-          pageSize: 1000
+          pageSize: 500
         });
         return [collection, summarizeList(data)];
       } catch (error) {
