@@ -69,6 +69,57 @@ async function verifyWixMember(req) {
   return { memberId: member._id || member.id || null, email };
 }
 
+async function postAppsScript(scriptUrl, request) {
+  const upstream = await fetch(scriptUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    redirect: "follow",
+    cache: "no-store",
+    body: JSON.stringify(request)
+  });
+  const raw = await upstream.text();
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    const contentType = upstream.headers.get("content-type") || "unknown";
+    const finalUrl = (() => {
+      try {
+        const url = new URL(upstream.url || scriptUrl);
+        return url.origin + url.pathname;
+      } catch {
+        return "unavailable";
+      }
+    })();
+    const preview = raw.slice(0, 350)
+      .split(String.fromCharCode(10)).join(" ")
+      .split(String.fromCharCode(13)).join(" ")
+      .split(String.fromCharCode(9)).join(" ")
+      .trim();
+    const error = new Error(
+      "Google Apps Script response was not JSON. HTTP " +
+      upstream.status + "; content-type=" + contentType +
+      "; final-url=" + finalUrl +
+      "; response=" + (preview || "(empty)")
+    );
+    error.statusCode = 502;
+    throw error;
+  }
+  if (!upstream.ok || !payload.success) {
+    const error = new Error(payload.error || "Google Sheets operation failed.");
+    error.statusCode = 502;
+    throw error;
+  }
+  return payload;
+}
+
+function getPageRecords(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.records)) return data.records;
+  if (Array.isArray(data?.items)) return data.items;
+  return null;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -129,66 +180,72 @@ export default async function handler(req, res) {
       });
     }
 
-    const upstream = await fetch(scriptUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      redirect: "follow",
-      cache: "no-store",
-      body: JSON.stringify(scriptRequest)
-    });
-
-    const raw = await upstream.text();
     let payload;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      // Keep diagnostics useful without ever returning request credentials.
-      const contentType = upstream.headers.get("content-type") || "unknown";
-      const finalUrl = (() => {
-        try {
-          const url = new URL(upstream.url || scriptUrl);
-          return url.origin + url.pathname;
-        } catch {
-          return "unavailable";
-        }
-      })();
-      const preview = raw.slice(0, 350)
-        .split(String.fromCharCode(10)).join(" ")
-        .split(String.fromCharCode(13)).join(" ")
-        .split(String.fromCharCode(9)).join(" ")
-        .trim();
-      const error = new Error(
-        "Google Apps Script response was not JSON. HTTP " +
-        upstream.status + "; content-type=" + contentType +
-        "; final-url=" + finalUrl +
-        "; response=" + (preview || "(empty)")
-      );
-      error.statusCode = 502;
-      throw error;
-    }
-
-    if (!payload.success) {
-      return res.status(400).json({
-        success: false,
-        error: payload.error || "Google Sheets operation failed."
-      });
-    }
-
-    // The deployed v2 list endpoint may return either a plain array or
-    // a paginated { items, total, limit, offset } object. The React UI uses
-    // arrays throughout, so normalize both response shapes here.
-    let responseData = payload.data;
     if (action === "collection.list") {
-      if (Array.isArray(responseData)) {
-        // Already in the frontend's expected shape.
-      } else if (Array.isArray(responseData?.items)) {
-        responseData = responseData.items;
-      } else {
+      // Apps Script returns paginated { records, total, page, pageSize, totalPages }.
+      // Fetch every page here so the React UI receives the complete collection.
+      const pageSize = 500;
+      const baseRequest = {
+        token: secret,
+        action,
+        collection: data.collection,
+        filters: data.filters,
+        search: data.search,
+        sortBy: data.sortBy,
+        descending: data.descending,
+        pageSize,
+        page: 1
+      };
+
+      const first = await postAppsScript(scriptUrl, baseRequest);
+      const firstRecords = getPageRecords(first.data);
+      if (!firstRecords) {
         const error = new Error("Google Sheets returned an unexpected list response.");
         error.statusCode = 502;
         throw error;
       }
+
+      const totalPages = Array.isArray(first.data)
+        ? 1
+        : Math.max(
+            1,
+            Number(first.data?.totalPages) ||
+              Math.ceil(
+                Number(first.data?.total || firstRecords.length) /
+                Number(first.data?.pageSize || pageSize)
+              )
+          );
+
+      if (totalPages > 100) {
+        const error = new Error("Inventory list exceeds the safe pagination limit.");
+        error.statusCode = 502;
+        throw error;
+      }
+
+      const remainingPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, index) => index + 2)
+          .map(async page => {
+            const result = await postAppsScript(scriptUrl, {
+              ...baseRequest,
+              page
+            });
+            const records = getPageRecords(result.data);
+            if (!records) {
+              throw new Error("Google Sheets returned an invalid page " + page + ".");
+            }
+            return records;
+          })
+      );
+
+      payload = {
+        ...first,
+        data: firstRecords.concat(...remainingPages)
+      };
+    } else {
+      payload = await postAppsScript(scriptUrl, scriptRequest);
     }
+
+    const responseData = payload.data;
 
     return res.status(200).json({
       ...payload,
