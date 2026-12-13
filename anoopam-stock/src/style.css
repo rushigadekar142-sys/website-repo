@@ -111,3 +111,229 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 @keyframes intro-letter-reveal{0%{opacity:0;filter:blur(7px);transform:translateY(8px)}100%{opacity:1;filter:blur(0);transform:translateY(0)}}
 @media(max-width:600px){.intro-screen .intro-logo{width:clamp(120px,32vw,190px)!important}.intro-screen .intro-wordmark{font-size:clamp(18px,5vw,28px);letter-spacing:.055em;max-width:96vw}}
 @media(prefers-reduced-motion:reduce){.intro-screen .intro-logo{animation:intro-screen-in .6s ease-out both!important;opacity:1}.intro-screen .intro-letter{animation:intro-screen-in .4s ease-out both}}
+
+
+/* MOBILE-ONLY RESPONSIVE REPAIR — desktop rules remain untouched */
+@media (max-width: 720px) {
+  html, body, #root { width:100%; min-width:0; overflow-x:hidden; }
+  .app-shell { width:100%; min-height:100vh; overflow-x:hidden; }
+
+  /* Replace the narrow icon-only rail with a full-width, swipeable navigation bar. */
+  .app-shell > .sidebar {
+    position:sticky;
+    inset:0 0 auto 0;
+    width:100%;
+    height:auto;
+    min-height:0;
+    max-height:none;
+    z-index:50;
+    display:grid;
+    grid-template-columns:repeat(9,max-content);
+    grid-template-rows:auto auto;
+    grid-auto-flow:column;
+    align-items:center;
+    gap:0 6px;
+    padding:9px 12px 8px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    box-shadow:0 5px 18px rgba(90,35,35,.12);
+    scrollbar-width:none;
+  }
+  .app-shell > .sidebar::-webkit-scrollbar { display:none; }
+  .app-shell > .sidebar .brand {
+    grid-column:1 / -1;
+    grid-row:1;
+    width:100%;
+    padding:0 3px 8px;
+    gap:9px;
+  }
+  .app-shell > .sidebar .brand-mark.small { width:34px; height:34px; }
+  .app-shell > .sidebar .brand b { font-size:14px; }
+  .app-shell > .sidebar .brand small { font-size:8px; margin-top:2px; }
+  .app-shell > .sidebar .nav-label,
+  .app-shell > .sidebar .side-bottom { display:none!important; }
+  .app-shell > .sidebar .nav-item {
+    grid-row:2;
+    display:inline-flex!important;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    width:max-content;
+    min-width:0;
+    min-height:40px;
+    margin:0;
+    padding:9px 11px;
+    border-radius:9px;
+    white-space:nowrap;
+    font-size:11px!important;
+    line-height:1.2;
+    color:rgba(255,255,255,.94);
+    flex:none;
+  }
+  .app-shell > .sidebar .nav-item.active {
+    background:rgba(255,255,255,.22);
+    box-shadow:inset 0 -2px 0 #fff;
+  }
+  .app-shell > .sidebar .nav-item .nav-icon {
+    width:auto;
+    font-size:14px;
+    line-height:1;
+  }
+
+  .app-shell > .main {
+    width:100%;
+    max-width:none;
+    min-width:0;
+    margin:0!important;
+    padding:16px 12px 40px;
+  }
+  .topbar {
+    align-items:flex-start;
+    flex-wrap:wrap;
+    gap:12px;
+    margin-bottom:17px;
+  }
+  .topbar h2 { font-size:21px; line-height:1.2; }
+  .top-actions {
+    width:100%;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:flex-start;
+    gap:8px;
+  }
+  .top-actions .primary { min-height:40px; }
+  .presence-popover { left:0; right:auto; width:min(270px,calc(100vw - 32px)); }
+  .today { display:none; }
+
+  .welcome {
+    min-height:0;
+    padding:19px 17px;
+    margin-bottom:13px;
+    gap:8px;
+  }
+  .welcome h1 { max-width:27ch; font-size:18px; line-height:1.3; }
+  .welcome p { max-width:34ch; font-size:11px; line-height:1.5; }
+  .welcome-art { font-size:42px; margin:0; flex:none; }
+
+  .stats {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:9px;
+    margin-bottom:13px;
+  }
+  .stat { min-width:0; padding:11px; gap:8px; }
+  .stat-icon { width:29px; height:29px; border-radius:8px; }
+  .stat strong { font-size:16px; line-height:1.25; overflow-wrap:anywhere; }
+  .stat span { font-size:10px; line-height:1.35; }
+  .stat small { font-size:9px; line-height:1.35; }
+
+  .grid-two { grid-template-columns:minmax(0,1fr); gap:0; margin-bottom:10px; }
+  .panel {
+    width:100%;
+    min-width:0;
+    padding:13px;
+    margin-bottom:13px;
+    border-radius:12px;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .panel-head {
+    min-width:0;
+    align-items:flex-start;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  .panel-head > div { min-width:0; }
+  .panel h3 { font-size:14px; }
+  .panel-head p,.panel>p { font-size:10px; line-height:1.5; }
+
+  .toolbar {
+    width:100%;
+    min-width:0;
+    align-items:stretch;
+    gap:8px;
+  }
+  .toolbar .search,
+  .toolbar input,
+  .toolbar select,
+  .toolbar button {
+    min-width:0;
+    max-width:100%;
+  }
+  .toolbar .search,
+  .toolbar input.search { flex:1 1 100%; width:100%; }
+  .toolbar select { flex:1 1 calc(50% - 8px); width:auto; min-height:42px; }
+  .toolbar button { flex:1 1 calc(50% - 8px); min-height:42px; white-space:normal; }
+  .movement-search-input { min-width:0!important; width:100%; }
+  .movement-results-head { min-width:0; gap:8px; }
+  .report-actions { align-items:stretch; }
+  .report-actions > * { max-width:100%; }
+  .report-export-bar { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px; }
+  .report-export-bar > div { display:flex; flex-wrap:wrap; gap:7px; }
+  .report-export-bar button { min-height:40px; }
+
+  /* Keep wide data tables usable with horizontal scrolling inside their panels. */
+  .panel > table,
+  .panel .table-scroll,
+  .panel .report-table { min-width:0; }
+  .panel table { min-width:620px; }
+  .panel .table-scroll { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .panel .table-scroll table { min-width:620px; }
+  .panel .movement-product-table { min-width:680px; }
+  .panel .report-table { min-width:760px; }
+  th,td { padding:10px 9px; }
+
+  .form-grid { grid-template-columns:minmax(0,1fr); gap:0; }
+  .overlay {
+    place-items:end center;
+    padding:8px;
+    padding-bottom:max(8px,env(safe-area-inset-bottom));
+  }
+  .modal {
+    width:100%;
+    max-width:560px;
+    max-height:calc(100dvh - 16px);
+    padding:18px 15px;
+    border-radius:16px;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  .modal-head h3 { font-size:18px; }
+  .modal-actions {
+    position:sticky;
+    bottom:-18px;
+    padding:12px 0 max(5px,env(safe-area-inset-bottom));
+    background:#fff;
+    flex-wrap:wrap;
+  }
+  .modal-actions button { flex:1 1 120px; min-height:42px; }
+
+  .audit-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .audit-grid>div { min-width:0; padding:10px; }
+  .audit-grid b { font-size:18px; overflow-wrap:anywhere; }
+  .file-drop { min-width:0; overflow-wrap:anywhere; }
+  .login-shell { min-height:100svh; padding:16px; }
+  .login-card { width:100%; max-width:390px; padding:25px 20px; }
+  .login-card input,
+  .modal input,
+  .modal select,
+  .toolbar input,
+  .toolbar select { min-height:42px; font-size:16px; }
+}
+
+@media (max-width: 380px) {
+  .app-shell > .main { padding-left:9px; padding-right:9px; }
+  .welcome { padding:16px 13px; }
+  .welcome-art { font-size:34px; }
+  .stat { padding:9px; gap:6px; }
+  .stat strong { font-size:14px; }
+  .panel { padding:11px; }
+  .top-actions .primary { padding:10px 12px; }
+  .audit-grid>div { padding:8px; }
+}
+
+@media (min-width: 721px) {
+  /* No mobile overrides apply to tablet/desktop widths. */
+}
