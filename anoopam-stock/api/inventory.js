@@ -182,8 +182,25 @@ export default async function handler(req, res) {
       });
     }
 
+    // The deployed v2 list endpoint may return either a plain array or
+    // a paginated { items, total, limit, offset } object. The React UI uses
+    // arrays throughout, so normalize both response shapes here.
+    let responseData = payload.data;
+    if (action === "collection.list") {
+      if (Array.isArray(responseData)) {
+        // Already in the frontend's expected shape.
+      } else if (Array.isArray(responseData?.items)) {
+        responseData = responseData.items;
+      } else {
+        const error = new Error("Google Sheets returned an unexpected list response.");
+        error.statusCode = 502;
+        throw error;
+      }
+    }
+
     return res.status(200).json({
       ...payload,
+      data: responseData,
       meta: { memberId: member.memberId }
     });
   } catch (error) {
