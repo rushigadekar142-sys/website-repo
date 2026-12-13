@@ -55,10 +55,8 @@ export default async function handler(req, res) {
     const health = await callAppsScript(scriptUrl, token, { action: "health" });
     const results = await Promise.all(COLLECTIONS.map(async collection => {
       const data = await callAppsScript(scriptUrl, token, {
-        action: "list",
-        collection,
-        limit: 5000,
-        offset: 0
+        action: "collection.list",
+        data: { collection }
       });
       return [collection, countFromList(data)];
     }));
