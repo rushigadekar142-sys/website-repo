@@ -49,7 +49,7 @@ function App(){
  useEffect(()=>{if(signed)load();},[signed]);
  useEffect(()=>{
   if(!signed||!client)return;
-  let stopped=false;
+  let stopped=false,serviceAvailable=true;
   const request=async(action)=>{
    const auth=await client.auth.getAuthHeaders();
    const token=auth?.headers?.Authorization||auth?.headers?.authorization;
@@ -60,8 +60,9 @@ function App(){
    return payload;
   };
   const refresh=async(action="list")=>{
-   try{const result=await request(action);if(stopped)return;setPresenceEnabled(!!result.enabled);setPresenceUsers(Array.isArray(result.users)?result.users:[]);}
-   catch{if(!stopped){setPresenceEnabled(false);setPresenceUsers([]);}}
+   if(!serviceAvailable)return;
+   try{const result=await request(action);if(stopped)return;serviceAvailable=!!result.enabled;setPresenceEnabled(serviceAvailable);setPresenceUsers(Array.isArray(result.users)?result.users:[]);}
+   catch{serviceAvailable=false;if(!stopped){setPresenceEnabled(false);setPresenceUsers([]);}}
   };
   const heartbeat=()=>refresh("heartbeat");
   heartbeat();
