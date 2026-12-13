@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import * as XLSX from "xlsx";
 import { inventoryAPI, configureInventoryAuth } from "./inventory-api.js";
 import { createClient, OAuthStrategy, EMPTY_TOKENS } from "@wix/sdk";
 
@@ -90,6 +89,7 @@ function App(){
   if(!importFile) return;
   setBusy(true);setError("");setNotice("");setImportSummary(null);setImportStatus("Reading workbook…");
   try{
+   const XLSX=await import("xlsx");
    const book=XLSX.read(await importFile.arrayBuffer(),{type:"array",cellDates:true});
    const master=book.Sheets["Stock Master"],daily=book.Sheets["Daily Entry"],start=book.Sheets["Start Here"];
    if(!master||!daily) throw new Error("This workbook must contain the Stock Master and Daily Entry sheets.");
