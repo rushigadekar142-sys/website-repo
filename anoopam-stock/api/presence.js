@@ -7,7 +7,7 @@ const INFO_KEY = "anoopam:presence:info";
 const ONLINE_WINDOW_MS = 75000;
 
 async function verifyWixMember(req) {
-  const authorization = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  const authorization = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   if (!authorization) {
     const error = new Error("Please sign in with your authorized Wix member account.");
     error.statusCode = 401;
@@ -40,7 +40,7 @@ async function verifyWixMember(req) {
 }
 
 async function redisPipeline(commands) {
-  const base = String(process.env.UPSTASH_REDIS_REST_URL || "").replace(/\\/$/, "");
+  const base = String(process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, "");
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!base || !token) {
     const error = new Error("Live presence storage is not configured.");
