@@ -55,10 +55,14 @@ async function verifyWixMember(req) {
     .trim()
     .toLowerCase();
 
-  const allowedEmails = String(process.env.INVENTORY_ALLOWED_EMAILS || "")
+  const configuredAllowedEmails = String(process.env.INVENTORY_ALLOWED_EMAILS || "")
     .split(",")
     .map(value => value.trim().toLowerCase())
     .filter(Boolean);
+
+  // Explicit site administrators granted full inventory access.
+  const additionalAdminEmails = ["admin.anoopam@gmail.com"];
+  const allowedEmails = [...new Set([...configuredAllowedEmails, ...additionalAdminEmails])];
 
   if (!email || !allowedEmails.includes(email)) {
     const error = new Error("This Wix member account is not authorized to access Anoopam Stock.");
