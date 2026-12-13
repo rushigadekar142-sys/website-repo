@@ -61,3 +61,14 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 .welcome .eyebrow{color:#FFEAD3}
 .welcome h1,.welcome p{color:#fff}
 .welcome-art{color:#FFEAD3;opacity:.85;filter:drop-shadow(0 8px 20px rgba(125,42,10,.16))}
+
+/* Independent live-user presence indicator (does not use inventory storage) */
+.top-actions{position:relative}
+.presence-wrap{position:relative}
+.presence-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid #dce8dd;background:#f4faf4;color:#365b40;border-radius:999px;padding:8px 12px;font-size:11px}
+.presence-live-dot{width:8px;height:8px;border-radius:50%;background:#29a65a;box-shadow:0 0 0 3px rgba(41,166,90,.12);flex:none}
+.presence-popover{position:absolute;z-index:20;right:0;top:calc(100% + 9px);width:min(270px,80vw);padding:14px;background:#fff;border:1px solid #e5ebe7;border-radius:12px;box-shadow:0 12px 35px rgba(20,35,25,.14)}
+.presence-popover>b{display:block;font-size:12px;margin-bottom:10px;color:#27382f}
+.presence-person{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid #edf1ed;font-size:11px;color:#53625a;overflow-wrap:anywhere}
+.presence-popover>small{font-size:11px;color:#87928a}
+@media(max-width:720px){.presence-chip{padding:7px 9px}.presence-chip span:last-child{display:none}}
