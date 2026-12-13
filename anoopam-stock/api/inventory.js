@@ -93,15 +93,36 @@ export default async function handler(req, res) {
       });
     }
 
-    // The deployed Apps Script v2.0 accepts the same Wix-compatible
-    // collection.* action and nested data contract used by the frontend.
+    // The live Apps Script contract keeps the collection.* action names,
+    // but expects collection and operation fields at the top level (not nested
+    // inside data). This matches the deployed v2.0 endpoint.
     const scriptRequest = {
       token: secret,
       action,
-      data
+      collection: data.collection
     };
 
-    if (action !== "health" && !data.collection) {
+    if (action === "collection.list") {
+      Object.assign(scriptRequest, {
+        filters: data.filters,
+        search: data.search,
+        sortBy: data.sortBy,
+        descending: data.descending,
+        limit: data.limit,
+        offset: data.offset
+      });
+    } else if (action === "collection.create") {
+      scriptRequest.record = data.record;
+    } else if (action === "collection.update") {
+      scriptRequest.id = data.id || data.record?._id;
+      scriptRequest.record = data.record;
+    } else if (action === "collection.delete") {
+      scriptRequest.id = data.id;
+    } else if (action === "collection.bulkSave") {
+      scriptRequest.records = data.records;
+    }
+
+    if (!scriptRequest.collection) {
       return res.status(400).json({
         success: false,
         error: "Inventory request is missing its collection."
