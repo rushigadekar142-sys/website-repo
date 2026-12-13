@@ -31,13 +31,17 @@ async function verifyWixMember(req) {
     "https://www.wixapis.com/members/v1/members/my?fieldsets=FULL",
     {
       method: "GET",
-      headers: { Authorization: authorization, Accept: "application/json" },
+      headers: {
+        Authorization: authorization,
+        "wix-site-id": "6d70170c-a79e-44b2-a630-df6d969c9207",
+        Accept: "application/json"
+      },
       cache: "no-store"
     }
   );
 
   if (!response.ok) {
-    const error = new Error("Wix member session is invalid or expired. Sign in again.");
+    const error = new Error("Wix rejected the member access token (HTTP " + response.status + "). Sign out and sign in again. If this continues, verify the Wix OAuth client and site permissions.");
     error.statusCode = 401;
     throw error;
   }
