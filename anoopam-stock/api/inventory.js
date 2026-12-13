@@ -93,48 +93,21 @@ export default async function handler(req, res) {
       });
     }
 
-    // Translate the website's collection.* contract into the Apps Script
-    // Structure-A contract (top-level collection + list/insert/update/delete/bulkUpsert).
-    const scriptActions = {
-      "collection.list": "list",
-      "collection.create": "insert",
-      "collection.update": "update",
-      "collection.delete": "delete",
-      "collection.bulkSave": "bulkUpsert"
-    };
-    const scriptAction = scriptActions[action];
-    const scriptRequest = {
-      token: secret,
-      action: scriptAction,
-      collection: data.collection
-    };
-
-    if (action === "collection.list") {
-      Object.assign(scriptRequest, {
-        filters: data.filters,
-        search: data.search,
-        sortBy: data.sortBy,
-        descending: data.descending,
-        limit: data.limit,
-        offset: data.offset
-      });
-    } else if (action === "collection.create") {
-      scriptRequest.record = data.record;
-    } else if (action === "collection.update") {
-      scriptRequest.id = data.id || data.record?._id;
-      scriptRequest.record = data.record;
-    } else if (action === "collection.delete") {
-      scriptRequest.id = data.id;
-    } else if (action === "collection.bulkSave") {
-      scriptRequest.records = data.records;
-    }
-
-    if (!scriptAction || !scriptRequest.collection) {
+    // Apps Script already implements the same contract as the website:
+    // { token, action: "collection.*", data: { collection, record/id/records } }.
+    // Preserve the action and data envelope exactly; only add the server-side secret.
+    if (action !== "health" && !data.collection) {
       return res.status(400).json({
         success: false,
-        error: "Invalid inventory request: action or collection is missing."
+        error: "Inventory request is missing its collection."
       });
     }
+
+    const scriptRequest = {
+      token: secret,
+      action,
+      data
+    };
 
     const upstream = await fetch(scriptUrl, {
       method: "POST",
