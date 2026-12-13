@@ -93,47 +93,18 @@ export default async function handler(req, res) {
       });
     }
 
-    // Translate the website contract to the deployed Apps Script v2.0
-    // Structure-A contract. The GitHub Code.gs copy is legacy and is not the
-    // version deployed to the user's Apps Script endpoint.
-    const scriptActions = {
-      "collection.list": "list",
-      "collection.create": "insert",
-      "collection.update": "update",
-      "collection.delete": "delete",
-      "collection.bulkSave": "bulkUpsert"
-    };
-    const scriptAction = scriptActions[action];
+    // The deployed Apps Script v2.0 accepts the same Wix-compatible
+    // collection.* action and nested data contract used by the frontend.
     const scriptRequest = {
       token: secret,
-      action: scriptAction,
-      collection: data.collection
+      action,
+      data
     };
 
-    if (action === "collection.list") {
-      Object.assign(scriptRequest, {
-        filters: data.filters,
-        search: data.search,
-        sortBy: data.sortBy,
-        descending: data.descending,
-        limit: data.limit,
-        offset: data.offset
-      });
-    } else if (action === "collection.create") {
-      scriptRequest.record = data.record;
-    } else if (action === "collection.update") {
-      scriptRequest.id = data.id || data.record?._id;
-      scriptRequest.record = data.record;
-    } else if (action === "collection.delete") {
-      scriptRequest.id = data.id;
-    } else if (action === "collection.bulkSave") {
-      scriptRequest.records = data.records;
-    }
-
-    if (!scriptAction || !scriptRequest.collection) {
+    if (action !== "health" && !data.collection) {
       return res.status(400).json({
         success: false,
-        error: "Invalid inventory request: action or collection is missing."
+        error: "Inventory request is missing its collection."
       });
     }
 
