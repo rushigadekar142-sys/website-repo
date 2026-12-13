@@ -86,6 +86,9 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ success: false, error: "Method not allowed" });
   try {
+    if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+      return res.status(200).json({ success: true, enabled: false, users: [] });
+    }
     const member = await verifyWixMember(req);
     const { action, sessionId } = req.body || {};
     if (!["heartbeat", "list", "leave"].includes(action)) return res.status(400).json({ success: false, error: "Unsupported presence action" });
