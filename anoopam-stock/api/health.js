@@ -61,7 +61,9 @@ export default async function handler(req, res) {
       try {
         const data = await callAppsScript(scriptUrl, token, {
           action: "collection.list",
-          collection
+          collection,
+          limit: 5000,
+          offset: 0
         });
         return [collection, summarizeList(data)];
       } catch (error) {
