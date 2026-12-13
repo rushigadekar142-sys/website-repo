@@ -30,15 +30,19 @@ async function callAppsScript(scriptUrl, token, request) {
   return payload.data;
 }
 
-function countFromList(data) {
-  if (Array.isArray(data)) return data.length;
+function summarizeList(data) {
+  if (Array.isArray(data)) return { shape: "array", count: data.length };
   if (Array.isArray(data?.items)) {
     const total = Number(data.total);
-    return Number.isFinite(total) ? total : data.items.length;
+    return { shape: "items", count: Number.isFinite(total) ? total : data.items.length };
   }
-  throw new Error("Unexpected list response from Google Sheets.");
+  if (Array.isArray(data?.records)) return { shape: "records", count: data.records.length };
+  if (Array.isArray(data?.results)) return { shape: "results", count: data.results.length };
+  return {
+    shape: data === null ? "null" : typeof data,
+    keys: data && typeof data === "object" ? Object.keys(data).slice(0, 20) : []
+  };
 }
-
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET") {
@@ -54,11 +58,15 @@ export default async function handler(req, res) {
 
     const health = await callAppsScript(scriptUrl, token, { action: "health" });
     const results = await Promise.all(COLLECTIONS.map(async collection => {
-      const data = await callAppsScript(scriptUrl, token, {
-        action: "collection.list",
-        collection
-      });
-      return [collection, countFromList(data)];
+      try {
+        const data = await callAppsScript(scriptUrl, token, {
+          action: "collection.list",
+          collection
+        });
+        return [collection, summarizeList(data)];
+      } catch (error) {
+        return [collection, { error: error?.message || "List failed" }];
+      }
     }));
 
     return res.status(200).json({
