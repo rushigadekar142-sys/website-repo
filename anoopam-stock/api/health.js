@@ -70,8 +70,8 @@ export default async function handler(req, res) {
         const data = await callAppsScript(scriptUrl, token, {
           action: "collection.list",
           collection,
-          limit: 5000,
-          offset: 0
+          page: 1,
+          pageSize: 1000
         });
         return [collection, summarizeList(data)];
       } catch (error) {
