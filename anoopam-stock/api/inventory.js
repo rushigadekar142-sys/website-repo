@@ -93,12 +93,55 @@ export default async function handler(req, res) {
       });
     }
 
+    // Translate the website's collection.* contract into the Apps Script
+    // Structure-A contract (top-level collection + list/insert/update/delete/bulkUpsert).
+    const scriptActions = {
+      "collection.list": "list",
+      "collection.create": "insert",
+      "collection.update": "update",
+      "collection.delete": "delete",
+      "collection.bulkSave": "bulkUpsert"
+    };
+    const scriptAction = scriptActions[action];
+    const scriptRequest = {
+      token: secret,
+      action: scriptAction,
+      collection: data.collection
+    };
+
+    if (action === "collection.list") {
+      Object.assign(scriptRequest, {
+        filters: data.filters,
+        search: data.search,
+        sortBy: data.sortBy,
+        descending: data.descending,
+        limit: data.limit,
+        offset: data.offset
+      });
+    } else if (action === "collection.create") {
+      scriptRequest.record = data.record;
+    } else if (action === "collection.update") {
+      scriptRequest.id = data.id || data.record?._id;
+      scriptRequest.record = data.record;
+    } else if (action === "collection.delete") {
+      scriptRequest.id = data.id;
+    } else if (action === "collection.bulkSave") {
+      scriptRequest.records = data.records;
+    }
+
+    if (!scriptAction || !scriptRequest.collection) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid inventory request: action or collection is missing."
+      });
+    }
+
     const upstream = await fetch(scriptUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       redirect: "follow",
       cache: "no-store",
-      body: JSON.stringify({ token: secret, action, data })
+      body: JSON.stringify(scriptRequest)
     });
 
     const raw = await upstream.text();
