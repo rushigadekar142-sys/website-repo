@@ -81,25 +81,22 @@ table{font-size:11.5px}th{background:#f7f9f7;color:#87928a}th,td{border-bottom:1
 .login-card .brand-mark{width:76px;height:76px;border-radius:19px;padding:7px}
 
 
-/* Smooth Anoopam Stock opening animation */
-.intro-screen{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:rgba(8,15,13,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);isolation:isolate;animation:intro-screen-in .35s ease-out both}
+/* Anoopam Stock: continuous fast logo sweep with smooth ease-out */
+.intro-screen{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(8,15,13,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);isolation:isolate;animation:intro-screen-in .3s ease-out both}
 .intro-glow{position:absolute;width:min(65vw,720px);aspect-ratio:1;border-radius:50%;filter:blur(100px);opacity:.22;pointer-events:none;z-index:-1}
 .intro-glow-one{background:#ff8a00;top:-35%;left:-15%}
 .intro-glow-two{background:#ed3210;right:-20%;bottom:-42%}
-.intro-logo{position:absolute;width:clamp(230px,42vw,620px);height:auto;object-fit:contain;filter:drop-shadow(0 18px 42px rgba(255,92,0,.3));will-change:transform,opacity;animation:intro-logo-flight 2.35s both}
-.intro-wordmark{position:absolute;top:calc(50% + clamp(110px,17vw,210px));font:800 clamp(25px,4.4vw,54px)/1.1 Manrope,system-ui,sans-serif;letter-spacing:.14em;color:#fff;text-align:center;opacity:0;transform:translateY(18px);animation:intro-title-reveal .72s cubic-bezier(.2,.75,.25,1) 1.95s both}
+.intro-logo{position:absolute;left:50%;top:50%;width:clamp(220px,36vw,500px);height:auto;object-fit:contain;filter:drop-shadow(0 18px 42px rgba(255,92,0,.3));will-change:transform,opacity;animation:intro-logo-sweep 1.55s cubic-bezier(.12,.78,.2,1) both}
+.intro-wordmark{position:absolute;left:50%;top:50%;width:max-content;max-width:92vw;transform:translate(-50%,-50%) scale(.94);font:800 clamp(27px,5vw,58px)/1.1 Manrope,system-ui,sans-serif;letter-spacing:.12em;color:#fff;text-align:center;white-space:nowrap;opacity:0;animation:intro-title-reveal .7s cubic-bezier(.2,.75,.25,1) 1.48s both}
 .intro-wordmark span{color:#ff8a00}
-.intro-caption{position:absolute;top:calc(50% + clamp(150px,22vw,265px));font:600 10px/1.4 Manrope,system-ui,sans-serif;letter-spacing:.38em;color:rgba(255,255,255,.62);opacity:0;animation:intro-caption-reveal .55s ease-out 2.35s both}
+.intro-caption{position:absolute;left:50%;top:calc(50% + clamp(34px,5vw,48px));transform:translateX(-50%);width:max-content;max-width:90vw;font:600 10px/1.4 Manrope,system-ui,sans-serif;letter-spacing:.34em;color:rgba(255,255,255,.62);text-align:center;opacity:0;animation:intro-caption-reveal .55s ease-out 1.8s both}
 @keyframes intro-screen-in{from{opacity:0}to{opacity:1}}
-@keyframes intro-logo-flight{
-  0%{opacity:0;transform:translate3d(-125vw,-5vh,0) rotate(-24deg) scale(.7)}
-  9%{opacity:1}
-  34%{transform:translate3d(-22vw,1vh,0) rotate(-10deg) scale(.86);animation-timing-function:cubic-bezier(.12,.8,.22,1)}
-  52%{transform:translate3d(0,0,0) rotate(2deg) scale(1);animation-timing-function:cubic-bezier(.45,0,.75,1)}
-  69%{transform:translate3d(125vw,-2vh,0) rotate(17deg) scale(.72);opacity:1}
-  100%{transform:translate3d(125vw,-2vh,0) rotate(17deg) scale(.72);opacity:0}
+@keyframes intro-logo-sweep{
+  0%{opacity:0;transform:translate3d(-120vw,-50%,0) rotate(-35deg) scale(.72)}
+  7%{opacity:1}
+  100%{opacity:0;transform:translate3d(120vw,-50%,0) rotate(685deg) scale(.82)}
 }
-@keyframes intro-title-reveal{to{opacity:1;transform:translateY(0)}}
+@keyframes intro-title-reveal{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @keyframes intro-caption-reveal{to{opacity:1}}
-@media(max-width:600px){.intro-logo{width:clamp(210px,76vw,420px)}.intro-wordmark{top:calc(50% + 105px);letter-spacing:.1em}.intro-caption{top:calc(50% + 145px);letter-spacing:.25em}}
-@media(prefers-reduced-motion:reduce){.intro-logo{animation:intro-screen-in .6s ease-out both;opacity:1}.intro-wordmark,.intro-caption{animation:intro-title-reveal .5s ease-out .2s both}.intro-screen{animation:intro-screen-in .2s ease-out both}}
+@media(max-width:600px){.intro-logo{width:clamp(205px,70vw,360px)}.intro-wordmark{font-size:clamp(23px,7vw,38px);letter-spacing:.08em}.intro-caption{top:calc(50% + 34px);letter-spacing:.22em}}
+@media(prefers-reduced-motion:reduce){.intro-logo{animation:intro-screen-in .6s ease-out both;opacity:1}.intro-wordmark{animation:intro-title-reveal .5s ease-out .2s both}.intro-caption{animation:intro-caption-reveal .5s ease-out .3s both}.intro-screen{animation:intro-screen-in .2s ease-out both}}
