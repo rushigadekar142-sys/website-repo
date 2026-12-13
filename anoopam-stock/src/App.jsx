@@ -44,7 +44,7 @@ function App(){
  const [signed,setSigned]=useState(!!client?.auth.loggedIn());
  const [showIntro,setShowIntro]=useState(true),[introKey,setIntroKey]=useState(0);
  const playIntro=()=>{setIntroKey(k=>k+1);setShowIntro(true);};
- useEffect(()=>{if(!showIntro)return;const timer=setTimeout(()=>setShowIntro(false),4200);return()=>clearTimeout(timer);},[showIntro,introKey]);
+ useEffect(()=>{if(!showIntro)return;const timer=setTimeout(()=>setShowIntro(false),4800);return()=>clearTimeout(timer);},[showIntro,introKey]);
  const [authMode,setAuthMode]=useState("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[authError,setAuthError]=useState(""),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState("Overview"),[loading,setLoading]=useState(false),[error,setError]=useState("");
  const [products,setProducts]=useState([]),[categories,setCategories]=useState([]),[suppliers,setSuppliers]=useState([]),[batches,setBatches]=useState([]),[moves,setMoves]=useState([]),[importAudits,setImportAudits]=useState([]);
