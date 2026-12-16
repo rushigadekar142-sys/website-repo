@@ -107,7 +107,12 @@ function writeRecord_(sheet, row, source) {
   }
   const record = Object.assign({}, source);
   record._id = String(record._id || Utilities.getUuid());
-  const updatedAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  let previous = null;
+  if (row <= sheet.getLastRow()) { try { previous = JSON.parse(String(sheet.getRange(row, 2).getValue() || "null")); } catch (_) {} }
+  record.createdAt = record.createdAt || previous?.createdAt || now;
+  record.updatedAt = now;
+  const updatedAt = now;
   sheet.getRange(row, 1, 1, 3).setValues([[
     record._id,
     JSON.stringify(record),
