@@ -262,8 +262,8 @@ function App(){
   setVoiceTranscript(raw);setVoiceError("");setVoiceReport(null);
   const parsedDate=parseVoiceDate(raw);
   if(!parsedDate.day){setVoiceError("Date samajh nahi aayi / तारीख समजली नाही. Say a date like 16 December 2026, १६ डिसेंबर २०२६, or १६ दिसंबर २०२६.");return;}
-  const filler=/\b(report|stock|inventory|statement|show|make|generate|please|of|for|on|the|daily|cha|chi|che|sathi|dakhva|dakhav|bana|banao|dikhao|nikalo|chahiye|pahije|mala|mujhe|ka|ki|ke|kya|hai|ahe|aahe|anuarsh)\b|रिपोर्ट|अहवाल|हिशोब|दाखवा|दाखव|काढा|काढून|मला|चा|ची|चे|साठी|स्टॉक|आजचा|दिनांक|तारीख|बताओ|दिखाओ|निकालो|चाहिए|का|की|के|हिसाब|रिपोर्ट|स्टॉक/g;
-  const withoutDate=raw.replace(/[०-९]/g,d=>String("०१२३४५६७८९".indexOf(d))).replace(parsedDate.matched," ").replace(filler," ").replace(/[0-9]{4}/g," ").replace(/\s+/g," ").trim();
+  const filler=/\b(report|stock|inventory|statement|show|make|generate|please|of|for|on|the|daily|cha|chi|che|sathi|dakhva|dakhav|bana|banao|dikhao|nikalo|chahiye|pahije|mala|mujhe|ka|ki|ke|kya|hai|ahe|aahe )\b|रिपोर्ट|अहवाल|हिशोब|दाखवा|दाखव|काढा|काढून|मला|चा|ची|चे|साठी|स्टॉक|आजचा|दिनांक|तारीख|बताओ|दिखाओ|निकालो|चाहिए|का|की|के|हिसाब|रिपोर्ट|स्टॉक/g;
+  const withoutDate=toAsciiDigits(raw).toLowerCase().replace(parsedDate.matched," ").replace(filler," ").replace(/[0-9]{4}/g," ").replace(/\s+/g," ").trim();
   const query=voiceAscii(withoutDate);
   if(!query){setVoiceError("Please say the product name with the date. उदाहरण: Anuarsh Kit cha 16 December cha report.");return;}
   const ranked=products.map(product=>{
