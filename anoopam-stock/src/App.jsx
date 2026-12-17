@@ -253,7 +253,11 @@ function App(){
   const monthPattern=Object.keys(months).sort((a,b)=>b.length-a.length).join("|");
   const named=new RegExp("(\\d{1,2})\\s*("+monthPattern+")\\s*(\\d{4})","i").exec(text);
   if(named){const month=months[named[2].toLowerCase()];const d=new Date(+named[3],month,+named[1]);if(!isNaN(d)&&d.getDate()===+named[1])return {day:localDateString(d),matched:named[0]};}
-  if(/\b(today|आज)\b/.test(text)){return {day:today(),matched:text.match(/\b(today|आज)\b/)[0]};}
+  const namedNoYear=new RegExp("(\\\\d{1,2})\\\\s*("+monthPattern+")\\\\b","i").exec(text);
+  if(namedNoYear){const month=months[namedNoYear[2].toLowerCase()];const d=new Date(new Date().getFullYear(),month,+namedNoYear[1]);if(d.getDate()===+namedNoYear[1])return {day:localDateString(d),matched:namedNoYear[0]};}
+  const numericNoYear=text.match(/\\\\b(\\\\d{1,2})[\\\\s./-]+(\\\\d{1,2})\\\\b/);
+  if(numericNoYear){const d=new Date(new Date().getFullYear(),+numericNoYear[2]-1,+numericNoYear[1]);if(d.getDate()===+numericNoYear[1]&&d.getMonth()===+numericNoYear[2]-1)return {day:localDateString(d),matched:numericNoYear[0]};}
+  if(/\\b(today|आज)\\b/.test(text)){return {day:today(),matched:text.match(/\b(today|आज)\b/)[0]};}
   if(/\b(yesterday|काल|कालचा|कल|बीता कल)\b/.test(text)){const d=new Date();d.setDate(d.getDate()-1);return {day:localDateString(d),matched:text.match(/\b(yesterday|काल|कालचा|कल|बीता कल)\b/)[0]};}
   return {day:"",matched:""};
  };
@@ -279,7 +283,8 @@ function App(){
   const opening=productBatches.reduce((sum,b)=>sum+(Number(b.openingQty)||0),0)+beforeMoves.reduce((sum,m)=>sum+((m.movementType==="IN"||m.movementType==="ADJUSTMENT_IN")?1:-1)*(Number(m.quantity)||0),0);
   const received=dayMoves.filter(m=>m.movementType==="IN"||m.movementType==="ADJUSTMENT_IN").reduce((n,m)=>n+(Number(m.quantity)||0),0);
   const issued=dayMoves.filter(m=>m.movementType==="OUT"||m.movementType==="ADJUSTMENT_OUT").reduce((n,m)=>n+(Number(m.quantity)||0),0);
-  setVoiceReport({product,reportDay,opening,received,issued,closing:opening+received-issued,movements:dayMoves});
+  const report={product,reportDay,opening,received,issued,closing:opening+received-issued,movements:dayMoves};setVoiceReport(report);
+  if("speechSynthesis" in window&&"SpeechSynthesisUtterance" in window){const spokenDate=new Date(reportDay+"T00:00:00").toLocaleDateString(voiceLanguage,{day:"numeric",month:"long",year:"numeric"});const unit=product.unit||"";const speechText=voiceLanguage==="mr-IN"?`अहवाल तयार आहे. ${product.name}. तारीख ${spokenDate}. सुरुवातीचा साठा ${opening} ${unit}. आज प्राप्त ${received} ${unit}. आज वितरित ${issued} ${unit}. शेवटचा साठा ${report.closing} ${unit}.`:voiceLanguage==="hi-IN"?`रिपोर्ट तैयार है। ${product.name}। तारीख ${spokenDate}। शुरुआती स्टॉक ${opening} ${unit}। आज प्राप्त ${received} ${unit}। आज जारी ${issued} ${unit}। अंतिम स्टॉक ${report.closing} ${unit}।`:`Report ready. ${product.name}. Date ${spokenDate}. Opening stock ${opening} ${unit}. Received today ${received} ${unit}. Issued today ${issued} ${unit}. Closing stock ${report.closing} ${unit}.`;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(speechText);utterance.lang=voiceLanguage;utterance.rate=1.05;window.speechSynthesis.speak(utterance);}
  };
  const startVoiceReport=()=>{
   const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
