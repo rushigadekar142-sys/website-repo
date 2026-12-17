@@ -253,9 +253,9 @@ function App(){
   const monthPattern=Object.keys(months).sort((a,b)=>b.length-a.length).join("|");
   const named=new RegExp("(\\d{1,2})\\s*("+monthPattern+")\\s*(\\d{4})","i").exec(text);
   if(named){const month=months[named[2].toLowerCase()];const d=new Date(+named[3],month,+named[1]);if(!isNaN(d)&&d.getDate()===+named[1])return {day:localDateString(d),matched:named[0]};}
-  const namedNoYear=new RegExp("(\\\\d{1,2})\\\\s*("+monthPattern+")\\\\b","i").exec(text);
+  const namedNoYear=new RegExp("(\\d{1,2})\\s*("+monthPattern+")\\b","i").exec(text);
   if(namedNoYear){const month=months[namedNoYear[2].toLowerCase()];const d=new Date(new Date().getFullYear(),month,+namedNoYear[1]);if(d.getDate()===+namedNoYear[1])return {day:localDateString(d),matched:namedNoYear[0]};}
-  const numericNoYear=text.match(/\\\\b(\\\\d{1,2})[\\\\s./-]+(\\\\d{1,2})\\\\b/);
+  const numericNoYear=text.match(/\b(\d{1,2})[\s./-]+(\d{1,2})\b/);
   if(numericNoYear){const d=new Date(new Date().getFullYear(),+numericNoYear[2]-1,+numericNoYear[1]);if(d.getDate()===+numericNoYear[1]&&d.getMonth()===+numericNoYear[2]-1)return {day:localDateString(d),matched:numericNoYear[0]};}
   if(/\\b(today|आज)\\b/.test(text)){return {day:today(),matched:text.match(/\b(today|आज)\b/)[0]};}
   if(/\b(yesterday|काल|कालचा|कल|बीता कल)\b/.test(text)){const d=new Date();d.setDate(d.getDate()-1);return {day:localDateString(d),matched:text.match(/\b(yesterday|काल|कालचा|कल|बीता कल)\b/)[0]};}
