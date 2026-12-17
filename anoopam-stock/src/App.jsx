@@ -388,7 +388,31 @@ function SplashIntro(){
 }
 function Stat({label,value,sub,icon="◫",alert=false}){return <div className="stat"><div className={"stat-icon "+(alert?"alert":"")}>{icon}</div><div><span>{label}</span><strong>{value}</strong><small>{sub}</small></div></div>}
 function Empty({text}){return <div className="empty"><span>◇</span><p>{text}</p></div>}
-function ProductTable({rows,categories,compact=false,onEdit,onDelete}){return <table><thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Reorder at</th><th>Purchase rate</th>{!compact&&<th>Selling rate</th>}{!compact&&<th>Actions</th>}</tr></thead><tbody>{rows.map(p=><tr key={p._id}><td><b>{p.name}</b><small>{p.sourceItemCode?("Code "+p.sourceItemCode+" · "+(p.unit||"")):(p.sku||p.genericName||"No SKU")}{p.isIssueRestricted?" · REVIEW / RESTRICTED":""}</small></td><td>{categories.find(c=>c._id===p.categoryId)?.name||"—"}</td><td><b className="num">{p.stock??0} {p.unit||""}</b></td><td>{p.reorderLevel||0}</td><td>{money(p.purchaseRate)}</td>{!compact&&<td>{money(p.sellingRate)}</td>}{!compact&&<td><button className="link" onClick={()=>onEdit?.(p)}>Edit</button> <button className="link danger-text" onClick={()=>onDelete?.(p)}>Delete</button></td>}</tr>)}</tbody>{!rows.length&&<tfoot><tr><td colSpan="7"><Empty text="No products match this view. Add a product to get started."/></td></tr></tfoot>}</table>}
+function ProductTable({rows,categories,compact=false,onEdit,onDelete}){
+ return <div className="table-scroll"><table>
+  <thead><tr><th>Product</th><th>Category</th><th>Usable stock</th><th>Total on hand</th><th>Stock status / exclusion reason</th><th>Reorder at</th><th>Purchase rate</th>{!compact&&<th>Selling rate</th>}{!compact&&<th>Actions</th>}</tr></thead>
+  <tbody>{rows.map(p=>{
+   const batches=Array.isArray(p.batches)?p.batches:[];
+   const expired=batches.filter(b=>b.expiryDate&&b.expiryDate<today()&&Number(b.onHand)>0);
+   const expiredQty=expired.reduce((n,b)=>n+Number(b.onHand||0),0);
+   const reasons=[];
+   if(p.isIssueRestricted)reasons.push(p.importVerification||p.issueRestrictionReason||"Product is marked restricted / under review.");
+   if(expiredQty>0)reasons.push(expiredQty.toLocaleString("en-IN")+" "+(p.unit||"units")+" in expired batches ("+expired.map(b=>b.batchNumber||"unnumbered batch").join(", ")+").");
+   if(!batches.length&&Number(p.sourceOpeningBalance)>0)reasons.push("Imported opening balance exists, but no stock batch is linked.");
+   if(Number(p.total)>Number(p.stock)&&!reasons.length)reasons.push("Some batch stock is excluded from usable stock; review batch dates and status.");
+   if(!batches.length&&Number(p.total)===0&&!reasons.length)reasons.push("No stock batches linked to this product.");
+   return <tr key={p._id}>
+    <td><b>{p.name}</b><small>{p.sourceItemCode?("Code "+p.sourceItemCode+" · "+(p.unit||"")):(p.sku||p.genericName||"No SKU")}</small></td>
+    <td>{categories.find(c=>c._id===p.categoryId)?.name||"—"}</td>
+    <td><b className="num">{Number(p.stock??0).toLocaleString("en-IN")} {p.unit||""}</b></td>
+    <td><b className="num">{Number(p.total??0).toLocaleString("en-IN")} {p.unit||""}</b></td>
+    <td><span className={"pill "+(reasons.length?"amber":Number(p.stock)>0?"green":"amber")}>{p.isIssueRestricted?"Restricted":reasons.length?"Review required":Number(p.stock)>0?"Usable stock":"No usable stock"}</span>{reasons.map((reason,i)=><small key={i} style={{display:"block",maxWidth:300,whiteSpace:"normal",lineHeight:1.4,color:"var(--muted,#777)"}}>{reason}</small>)}</td>
+    <td>{p.reorderLevel||0}</td><td>{money(p.purchaseRate)}</td>{!compact&&<td>{money(p.sellingRate)}</td>}{!compact&&<td><button className="link" onClick={()=>onEdit?.(p)}>Edit</button> <button className="link danger-text" onClick={()=>onDelete?.(p)}>Delete</button></td>}
+   </tr>;
+  })}</tbody>
+  {!rows.length&&<tfoot><tr><td colSpan={compact?7:9}><Empty text="No products match this view. Add a product to get started."/></td></tr></tfoot>}
+ </table></div>;
+}
 function MovementTable({rows,productName,onEdit}) {
  return (
   <div className="table-scroll">
