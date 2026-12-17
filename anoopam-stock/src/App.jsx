@@ -255,9 +255,9 @@ function App(){
   if(!query){setVoiceError("Please include a product name, for example: Anuarsh Kit report of 16 December 2026.");return;}
   if(!matches.length){setVoiceError('I could not find a product matching "'+withoutDate+'". Try saying its exact product name.');return;}
   if(matches.length>1){setVoiceError("More than one product matches. Please say the complete product name.");return;}
-  const product=matches[0],productBatches=batchRows.filter(b=>b.productId===product._id),batchIds=new Set(productBatches.map(b=>b._id));
-  const dayMoves=moves.filter(m=>batchIds.has(m.batchId)&&m.sourceEntryValid!==false&&m.movementDate&&localDateString(m.movementDate)===reportDay).sort((a,b)=>new Date(a.movementDate)-new Date(b.movementDate));
-  const beforeMoves=moves.filter(m=>batchIds.has(m.batchId)&&m.sourceEntryValid!==false&&m.movementDate&&localDateString(m.movementDate)<reportDay);
+  const product=matches[0],productBatches=batchRows.filter(b=>b.productId===product._id);
+  const dayMoves=moves.filter(m=>m.productId===product._id&&m.sourceEntryValid!==false&&m.movementDate&&localDateString(m.movementDate)===reportDay).sort((a,b)=>new Date(a.movementDate)-new Date(b.movementDate));
+  const beforeMoves=moves.filter(m=>m.productId===product._id&&m.sourceEntryValid!==false&&m.movementDate&&localDateString(m.movementDate)<reportDay);
   const opening=productBatches.reduce((sum,b)=>sum+(Number(b.openingQty)||0),0)+beforeMoves.reduce((sum,m)=>sum+((m.movementType==="IN"||m.movementType==="ADJUSTMENT_IN")?1:-1)*(Number(m.quantity)||0),0);
   const received=dayMoves.filter(m=>m.movementType==="IN"||m.movementType==="ADJUSTMENT_IN").reduce((n,m)=>n+(Number(m.quantity)||0),0);
   const issued=dayMoves.filter(m=>m.movementType==="OUT"||m.movementType==="ADJUSTMENT_OUT").reduce((n,m)=>n+(Number(m.quantity)||0),0);
