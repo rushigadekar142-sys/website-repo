@@ -226,15 +226,18 @@ async function pkce() {
 
 
 /**
- * Start a direct Wix Google identity-provider OAuth flow.
+ * Start a direct Wix social identity-provider OAuth flow.
  * Uses the published site's registered callback URI, PKCE and an OAuth state token.
  */
-export async function startGoogleLogin(returnTo = "/") {
-    // Wix has an exact callback registered for the canonical production hostname.
-    // Preview aliases must move there first so localStorage and the callback share one origin.
+const GOOGLE_IDP = "0e6a50f5-b523-4e29-990d-f37fa2ffdd69";
+const FACEBOOK_IDP = "3ecad13f-52c3-483d-911f-31dbcf2a6d23";
+async function startSocialLogin(provider, idp, returnTo = "/") {
+    const providerKey = provider.toLowerCase();
+    const storageKey = "ekdant-" + providerKey + "-oauth";
+    const queryKey = "start" + provider + "Login";
     if (window.location.origin !== CANONICAL_APP_ORIGIN) {
         const canonical = new URL("/", CANONICAL_APP_ORIGIN);
-        canonical.searchParams.set("startGoogleLogin", "1");
+        canonical.searchParams.set(queryKey, "1");
         window.location.replace(canonical.href);
         return;
     }
@@ -243,14 +246,8 @@ export async function startGoogleLogin(returnTo = "/") {
     const { verifier, challenge } = await pkce();
     const state = randomString();
     const returnUrl = new URL(returnTo, base).href;
-    localStorage.setItem("ekdant-google-oauth", JSON.stringify({
-        verifier,
-        state,
-        redirectUri,
-        returnUrl,
-        startedAt: Date.now()
-    }));
-    const visitor = await accessVisitorToken();
+    localStorage.setItem(storageKey, JSON.stringify({ verifier, state, redirectUri, returnUrl, startedAt: Date.now() }));
+    await accessVisitorToken();
     const response = await wixRequest(GOOGLE_REDIRECT_SESSION, {
         body: {
             auth: {
@@ -263,14 +260,20 @@ export async function startGoogleLogin(returnTo = "/") {
                     responseType: "code",
                     scope: "offline_access",
                     state,
-                    idp: "0e6a50f5-b523-4e29-990d-f37fa2ffdd69"
+                    idp
                 }
             }
         }
     });
     const url = response?.redirectSession?.fullUrl;
-    if (!url) throw new Error("Wix did not return the Google sign-in URL.");
+    if (!url) throw new Error("Wix did not return the " + provider + " sign-in URL.");
     window.location.assign(url);
+}
+export function startGoogleLogin(returnTo = "/") {
+    return startSocialLogin("Google", GOOGLE_IDP, returnTo);
+}
+export function startFacebookLogin(returnTo = "/") {
+    return startSocialLogin("Facebook", FACEBOOK_IDP, returnTo);
 }
 
 /** Mint/reuse visitor token without changing the existing visitor/member session. */
@@ -283,16 +286,24 @@ async function accessVisitorToken() {
 }
 
 /**
- * Consume Google's Wix callback fragment and exchange its code into member tokens.
- * This page is intentionally standalone and redirects to the CRM root after success.
+ * Consume a Wix social callback fragment and exchange its authorization code into member tokens.
+ * The same callback handles the configured Google and Facebook connections.
  */
-export async function completeGoogleLogin() {
-    const storedRaw = localStorage.getItem("ekdant-google-oauth");
-    if (!storedRaw) throw new Error("Google sign-in session expired. Please try again.");
-    const stored = JSON.parse(storedRaw);
+export async function completeSocialLogin() {
+    const candidates = [
+        { key: "ekdant-google-oauth", provider: "Google" },
+        { key: "ekdant-facebook-oauth", provider: "Facebook" }
+    ].map(item => {
+        const raw = localStorage.getItem(item.key);
+        if (!raw) return null;
+        try { return { ...item, stored: JSON.parse(raw) }; } catch { return { ...item, stored: null }; }
+    }).filter(Boolean).sort((a, b) => Number(b.stored?.startedAt || 0) - Number(a.stored?.startedAt || 0));
+    const selected = candidates[0];
+    if (!selected) throw new Error("Social sign-in session expired. Please try again.");
+    const { key, provider, stored } = selected;
     if (!stored?.state || !stored?.verifier || !stored?.redirectUri || Date.now() - stored.startedAt > 10 * 60 * 1000) {
-        localStorage.removeItem("ekdant-google-oauth");
-        throw new Error("Google sign-in session expired. Please try again.");
+        localStorage.removeItem(key);
+        throw new Error(provider + " sign-in session expired. Please try again.");
     }
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const returnedState = params.get("state");
@@ -300,7 +311,7 @@ export async function completeGoogleLogin() {
     const error = params.get("error");
     const description = params.get("error_description");
     if (error) throw new Error(description || error);
-    if (!code || returnedState !== stored.state) throw new Error("Google sign-in verification failed. Please retry.");
+    if (!code || returnedState !== stored.state) throw new Error(provider + " sign-in verification failed. Please retry.");
     const raw = await fetch("https://www.wixapis.com/oauth2/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -314,7 +325,7 @@ export async function completeGoogleLogin() {
     });
     const data = await raw.json();
     if (!raw.ok || !data.access_token || !data.refresh_token) {
-        throw new Error(data.error_description || data.error || "Wix could not complete Google sign-in.");
+        throw new Error(data.error_description || data.error || "Wix could not complete " + provider + " sign-in.");
     }
     setTokens({
         accessToken: data.access_token,
@@ -322,6 +333,23 @@ export async function completeGoogleLogin() {
         expiresAt: Date.now() + Number(data.expires_in || 14400) * 1000,
         role: "member"
     });
-    localStorage.removeItem("ekdant-google-oauth");
+    localStorage.removeItem(key);
     window.location.replace(stored.returnUrl || "/");
+}
+export async function completeGoogleLogin() { return completeSocialLogin(); }
+export async function completeFacebookLogin() { return completeSocialLogin(); }
+
+/** Send a Wix-managed password recovery link and return the member to Vistaar after reset. */
+export async function sendPasswordResetEmail(email) {
+    const normalized = String(email || "").trim().toLowerCase();
+    if (!normalized) throw new Error("Enter your email address first.");
+    return wixRequest("/_api/iam/recovery/v1/send-email", {
+        body: {
+            email: normalized,
+            redirect: {
+                url: CANONICAL_APP_ORIGIN + "/auth/callback.html",
+                clientId: WIX_CLIENT_ID
+            }
+        }
+    });
 }
