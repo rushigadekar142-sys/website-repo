@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const WIX_CLIENT_ID = "b8f2c592-ba18-4af7-9d13-8836a7116e33";
+const WIX_CLIENT_ID = "a1a12138-ce0d-4a00-b121-cec332cdd4ae";
 const SITE_URL = "https://sociaflow-platform.vercel.app";
 const ALLOWED_ORIGIN = SITE_URL;
 
