@@ -38,13 +38,13 @@ The existing Wix SociaFlow Headless site is the identity provider. SociaFlow red
 1. The existing Wix Headless OAuth client ID was verified as `b8f2c592-ba18-4af7-9d13-8836a7116e33`.
 2. The exact authorization redirect URI `https://sociaflow-platform.vercel.app/` and its redirect domain have already been added to that Wix OAuth app and read back successfully.
 3. In Wix Member Authentication settings, enable the desired member sign-in methods (email, Google, Facebook). The Wix-hosted login page only shows social buttons that are enabled for the site. Wix Members Area is installed on this site.
-4. In Vercel project `sociaflow-platform`, add the encrypted Production environment variable `SUPABASE_SERVICE_ROLE_KEY` using the server-side service_role key from Supabase Project Settings → API Keys. Never add this key to frontend code or GitHub.
-5. Redeploy SociaFlow after adding the environment variable. The API route `/api/wix-session` uses it to validate the Wix member identity and create the internal session needed by existing workspace RLS.
+4. The Wix member callback is validated by the Supabase Edge Function `wix-session-bridge`. It uses the Supabase server-side `SUPABASE_SERVICE_ROLE_KEY` already provided to Edge Functions by Supabase; do not add this secret to Vercel or the browser.
+5. The Edge Function is deployed and active. The frontend calls it only after Wix returns a one-time authorization code and the PKCE verifier.
 6. Open `https://sociaflow-platform.vercel.app`, choose **Continue with Wix**, and sign in. For first admin setup, choose **Platform owner? Set up Super Admin access** before signing in, then enter the one-time setup code after authentication.
 7. Test with two separate Wix member accounts: create a record in account A, then confirm account B cannot see it. Do not onboard real clients until this test passes.
 
 ## Environment variables
-- `SUPABASE_SERVICE_ROLE_KEY`: required, encrypted, server-side only.
+- No service-role secret is required in Vercel. The Supabase Edge Function uses Supabase's server-side environment.
 - Optional `WIX_CLIENT_ID`: the Wix Headless client ID. If omitted, the current recorded ID is used by the API routes.
 - Optional `SOCIAFLOW_SITE_URL`: production origin. Defaults to `https://sociaflow-platform.vercel.app`.
 
