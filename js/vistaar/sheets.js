@@ -61,17 +61,20 @@ export async function getItemById(collectionId, itemId) {
 }
 export async function insertItem(collectionId, data) {
   const record = { ...data, _id: data?._id || crypto.randomUUID() };
-  return request("upsert", collectionId, { id: record._id, record });
+  const result = await request("upsert", collectionId, { id: record._id, record });
+  return { ...record, _id: result?.id || record._id, updated_at: result?.updated_at };
 }
 export async function updateItem(collectionId, item) {
   if (!item?._id) throw new Error("A record ID is required.");
-  return request("upsert", collectionId, { id: item._id, record: item });
+  const result = await request("upsert", collectionId, { id: item._id, record: item });
+  return { ...item, updated_at: result?.updated_at };
 }
 export async function patchItemFields(collectionId, itemId, fields) {
   const current = await getItemById(collectionId, itemId);
   if (!current) throw new Error("Record not found.");
   const updated = { ...current, ...fields, _id: itemId };
-  return request("upsert", collectionId, { id: itemId, record: updated });
+  const result = await request("upsert", collectionId, { id: itemId, record: updated });
+  return { ...updated, updated_at: result?.updated_at };
 }
 export async function removeItem(collectionId, itemId) {
   return request("delete", collectionId, { id: itemId });
