@@ -192,7 +192,11 @@ module.exports = async function handler(req, res) {
           record.createdBy = member.email;
         }
       } else {
-        await authorizeProject(record.projectId, member.email, true);
+        const existing = recordId ? await getRecord(collection, recordId) : null;
+        if (existing && String(existing.projectId || "") !== String(record.projectId || "")) {
+          return send(res, 403, { success: false, error: "A CRM record cannot be moved between projects." });
+        }
+        await authorizeProject(existing?.projectId || record.projectId, member.email, true);
       }
       const stableId = recordId || record._id || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "vs_" + Date.now() + "_" + Math.random().toString(36).slice(2));
       record._id = stableId;
