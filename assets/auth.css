@@ -136,3 +136,5 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opac
   .stats-grid,.crm-stats,.analytics-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   .crm-company-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.auth-facebook{width:100%;height:43px;margin:0 0 12px;background:#1877f2;color:#fff;border:1px solid #1769d2;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:11px;font:600 11px Poppins,sans-serif;cursor:pointer;transition:transform .15s,box-shadow .15s}.auth-facebook:hover{transform:translateY(-1px);box-shadow:0 5px 20px #1877f233}.auth-facebook:disabled{opacity:.65;cursor:wait}.facebook-mark{font:800 20px Arial,sans-serif;color:#fff}.auth-forgot{justify-self:end;border:0;background:transparent;color:#16815e;font:600 10px Poppins,sans-serif;padding:4px 0;cursor:pointer}.auth-forgot:hover{text-decoration:underline}.auth-forgot:disabled{opacity:.6;cursor:wait}
