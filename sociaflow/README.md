@@ -4,12 +4,13 @@ Multi-tenant client CRM platform.
 
 ## Stack
 - Static frontend on Vercel.
-- Supabase Auth and PostgreSQL.
+- Wix Headless Member Authentication (email, Google and Facebook through Wix).
+- Supabase PostgreSQL for CRM data, with a server-side identity bridge that maps verified Wix members to private Supabase workspace sessions.
 - Row Level Security (RLS) for workspace isolation.
 - GitHub source repository: `rushigadekar142-sys/website-repo`, folder `sociaflow/`.
 
 ## Features
-- Email/password, Google OAuth and Facebook OAuth UI.
+- Wix-hosted member login and sign-up; Wix can present email, Google and Facebook options enabled in the Wix Members login settings.
 - One private workspace per new client account.
 - Client-only views for leads, projects, tasks, campaigns and activity.
 - Platform Super Admin client directory, workspace overview and suspend/reactivate controls.
@@ -31,16 +32,21 @@ Multi-tenant client CRM platform.
 - Source of truth: this folder in the GitHub repository.
 
 ## Wix role
-The existing Wix SociaFlow Headless site remains published and is not used as the CRM data/auth authority. Supabase Auth and PostgreSQL own sign-in and tenant access for this app. This avoids exposing Wix CMS collections or using browser-only workspace checks as a security boundary. Wix can continue to host public marketing content; dashboard sign-in should point to the Vercel app.
+The existing Wix SociaFlow Headless site is the identity provider. SociaFlow redirects members to Wix for sign-in, then verifies the returned Wix member token server-side. A protected server-side bridge issues the internal workspace session used by the existing PostgreSQL row-level security policies. Supabase is not shown as a login provider to clients; it remains the CRM database and internal authorization session layer.
 
-## Important setup
-1. In Supabase Authentication → Providers, enable Google and Facebook and add the OAuth client credentials from their developer consoles.
-2. Register this Supabase callback URI with both OAuth providers: `https://zrkflcbcmqpxbvyklome.supabase.co/auth/v1/callback`.
-3. In Supabase Authentication → URL Configuration, set Site URL to `https://sociaflow-platform.vercel.app` and allow this redirect: `https://sociaflow-platform.vercel.app/**`. Add the Vercel team alias too if you use it.
-4. In Google/Facebook developer consoles, add the Supabase callback URI above; do not expose provider secrets in frontend code or GitHub.
-5. Sign in at the deployed app using the Google/email account intended to own the platform.
-6. On the login screen, choose **Platform owner? Set up Super Admin access**, sign in, and paste the one-time setup code delivered privately to the owner. It expires after 7 days and can be claimed once.
-7. Client sign-ups create a workspace on first successful sign-in. Existing members see only workspaces where they have active membership.
+## Wix authentication setup
+1. Confirm the Wix Headless client ID in the SociaFlow site's Headless Settings. The current integration is configured with the previously recorded OAuth app ID `b8f2c592-ba18-4af7-9d13-8836a7116e33`; replace it if Headless Settings shows a different client ID.
+2. Add this exact authorization redirect URI in Wix Headless Settings: `https://sociaflow-platform.vercel.app/`.
+3. Enable the desired member sign-in methods in Wix Members Area / member login settings (email, Google, Facebook). Provider buttons are supplied by Wix's hosted login page.
+4. In Vercel project `sociaflow-platform`, add the encrypted Production environment variable `SUPABASE_SERVICE_ROLE_KEY` using the server-side service_role key from Supabase Project Settings → API Keys. Never add this key to frontend code or GitHub.
+5. Redeploy SociaFlow after adding the environment variable. The API route `/api/wix-session` uses it to validate the Wix member identity and create the internal session needed by existing workspace RLS.
+6. Open `https://sociaflow-platform.vercel.app`, choose **Continue with Wix**, and sign in. For first admin setup, choose **Platform owner? Set up Super Admin access** before signing in, then enter the one-time setup code after authentication.
+7. Test with two separate Wix member accounts: create a record in account A, then confirm account B cannot see it. Do not onboard real clients until this test passes.
+
+## Environment variables
+- `SUPABASE_SERVICE_ROLE_KEY`: required, encrypted, server-side only.
+- Optional `WIX_CLIENT_ID`: the Wix Headless client ID. If omitted, the current recorded ID is used by the API routes.
+- Optional `SOCIAFLOW_SITE_URL`: production origin. Defaults to `https://sociaflow-platform.vercel.app`.
 
 ## Security
 - The frontend never receives a service-role key.
