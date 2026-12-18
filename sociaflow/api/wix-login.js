@@ -1,6 +1,6 @@
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-  const WIX_CLIENT_ID = process.env.WIX_CLIENT_ID || "b8f2c592-ba18-4af7-9d13-8836a7116e33";
+  const WIX_CLIENT_ID = process.env.WIX_CLIENT_ID || "a1a12138-ce0d-4a00-b121-cec332cdd4ae";
   const SITE_URL = process.env.SOCIAFLOW_SITE_URL || "https://sociaflow-platform.vercel.app";
   try {
     const body = req.body || {};
