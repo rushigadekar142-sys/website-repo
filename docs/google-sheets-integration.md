@@ -25,3 +25,15 @@ The original Wix CMS collections are preserved. The migration is idempotent by s
 
 ## Meta Lead Ads
 The CRM source field supports Facebook Ads leads. Live webhook ingestion still requires a Meta App secret, webhook verify token, Page access token with lead retrieval permission, and the destination Vistaar project ID. Do not put these credentials in browser code.
+
+## Meta Lead Ads webhook
+The server-side webhook endpoint is `/api/meta-leads`. It verifies Meta's `X-Hub-Signature-256` HMAC before accepting events, retrieves the lead with the Page access token, and idempotently writes the lead to the configured project in Sheets.
+
+Required Vercel environment variables for activation:
+- `META_APP_SECRET`
+- `META_WEBHOOK_VERIFY_TOKEN`
+- `META_PAGE_ACCESS_TOKEN` (must have lead retrieval permission)
+- `VISTAAR_META_PROJECT_ID`
+- Optional: `META_GRAPH_API_VERSION` (defaults to `v23.0`)
+
+The Meta app must subscribe to the Page's `leadgen` webhook field. Do not expose any of these secrets in frontend code.
