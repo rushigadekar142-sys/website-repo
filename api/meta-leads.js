@@ -65,3 +65,4 @@ module.exports=async function(req,res){
   return send(res,200,{success:true,received:events.length,stored:results.length,results});
  }catch(error){return send(res,502,{success:false,error:error.message||"Meta webhook processing failed."});}
 };
+module.exports.config = { api: { bodyParser: false } };
