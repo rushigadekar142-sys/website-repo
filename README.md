@@ -13,7 +13,8 @@ VISTAAR is a browser-based lead and contact management CRM workspace.
 ## Source layout
 
 - `index.html` — CRM application shell.
-- `assets/app.js` — dashboard, contacts, projects, imports, filters, follow-ups, reports, and team UI.
+- `assets/app.js` — existing dashboard, contacts, project import, filters, follow-ups, reports, and team UI.
+- `assets/crm-suite.js` — lead pipeline, call history, tasks, campaigns, client/project workspaces, activities, workflow rules, team access, and CRM reports.
 - `assets/app.css`, `assets/auth.css` — application and authentication styles.
 - `auth/callback.html` — OAuth callback page.
 - `js/wix/` — Wix authentication, REST client, CMS item/collection, member, and media modules.
@@ -21,11 +22,13 @@ VISTAAR is a browser-based lead and contact management CRM workspace.
 
 ## Wix backend
 
-The frontend uses the existing Wix Headless client and existing Wix CMS data. The legacy Wix collection IDs are intentionally retained to preserve existing customer data during the VISTAAR rebrand:
+The frontend uses the existing Wix Headless client and existing Wix CMS data. Task and campaign collections were added without modifying or migrating the existing project, contact, or activity records. The legacy Wix collection IDs are intentionally retained to preserve existing customer data during the VISTAAR rebrand:
 
 - `EkdantProjects`
 - `EkdantContacts`
 - `EkdantActivity`
+- `EkdantTasks` — task title, assignment, due date, status, priority, and linked lead.
+- `EkdantCampaigns` — campaign platform, objective, status, budget, spend, leads and conversions.
 
 The Vercel production domain and exact OAuth callback URI are registered on the existing Wix Headless OAuth app. The previous domain remains registered for compatibility:
 
@@ -40,4 +43,4 @@ The current production deployment is published on Vercel. GitHub-to-Vercel autom
 
 ## Important security note
 
-Project roles are currently enforced in the browser UI, while the existing Wix CMS collections allow site-member access. This is not server-side authorization. Before inviting external users or treating project-level Viewer/Editor roles as a security boundary, move authorization checks into a trusted backend and restrict direct collection access.
+Project roles and paused-workspace access are currently enforced in the browser UI, while Wix CMS collections allow site-member access. This is not server-side authorization. Before inviting external users or treating project-level Viewer/Editor roles as a security boundary, move authorization checks into a trusted backend and restrict direct collection access. The new task and campaign collections use the same existing site-member permission model; do not treat client-side project filtering as a tenant-isolation boundary.
