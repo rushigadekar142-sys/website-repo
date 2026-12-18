@@ -7,50 +7,95 @@ const state={user:null,workspace:null,role:null,admin:false,view:"overview",data
 const app=$("#app");
 function toast(msg){const n=document.createElement("div");n.className="notice";n.textContent=msg;app.prepend(n);setTimeout(()=>n.remove(),3600)}
 function initials(s){return String(s||"SF").split(/[ @._-]/).filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase()}
-function authUI(mode="login",err=""){
- app.innerHTML = '<main class="auth-wrap"><section class="auth-card"><div class="brand"><div class="logo-mark">S</div><div><strong>SOCIAFLOW</strong><small>CLIENT WORKSPACE PLATFORM</small></div></div><span class="eyebrow">YOUR WORKSPACE. YOUR DATA.</span><h1>Sign in to <span>SociaFlow.</span></h1><p class="sub">Use your Wix member account to access your private client workspace. Wix handles email, Google and Facebook sign-in.</p><div class="auth-error" id="auth-error">' + esc(err) + '</div><button class="btn primary wide" id="wix-login">Continue with Wix</button><p class="auth-foot">New clients can register through the Wix sign-up screen. Each account receives its own private workspace.</p><p class="auth-switch"><button class="link" id="owner-setup">Platform owner? Set up Super Admin access</button></p><div class="auth-foot">Client accounts are isolated from other clients. Platform administration is restricted to an individually authorised administrator account.</div></section></main>';
- $("#wix-login").onclick=()=>startWixLogin();
- $("#owner-setup").onclick=()=>{sessionStorage.setItem("sf_admin_claim","1");startWixLogin()};
+const WIX_CLIENT_ID = "1596b6fe-d8f5-4ecf-9bee-94ab3f65bfd1";
+const SOCIAFLOW_URL = "https://sociaflow-platform.vercel.app";
+let wixClientInstance;
+async function getWixClient(){
+ if(wixClientInstance)return wixClientInstance;
+ const [{createClient,OAuthStrategy},{members}]=await Promise.all([
+  import("https://esm.sh/@wix/sdk@1.21.18?bundle"),
+  import("https://esm.sh/@wix/members@1.0.541?bundle")
+ ]);
+ wixClientInstance=createClient({modules:{members},auth:OAuthStrategy({clientId:WIX_CLIENT_ID})});
+ return wixClientInstance;
 }
-function base64url(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
-async function startWixLogin(){
- try{
-  const verifier=base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge=base64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
-  const stateValue=base64url(crypto.getRandomValues(new Uint8Array(32)));
-  sessionStorage.setItem("sf_wix_verifier",verifier);
-  sessionStorage.setItem("sf_wix_state",stateValue);
-  const response=await fetch("/api/wix-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({codeChallenge:challenge,state:stateValue})});
-  const result=await response.json();
-  if(!response.ok||!result.fullUrl)throw new Error(result.error||"Could not start Wix login.");
-  location.assign(result.fullUrl);
- }catch(e){authUI("login",e.message||"Wix login could not be started.")}
+function authUI(mode="login",err=""){
+ const isRegister=mode==="register",isVerify=mode==="verify";
+ const title=isVerify?"Verify your email":isRegister?"Create your workspace":"Sign in to <span>SociaFlow.</span>";
+ const fields=isVerify
+  ? '<label class="field">Verification code<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" required></label>'
+  : (isRegister?'<label class="field">Full name<input name="fullName" autocomplete="name" required></label>':'')+
+    '<label class="field">Email address<input name="email" type="email" autocomplete="email" required></label><label class="field">Password<input name="password" type="password" autocomplete="'+(isRegister?'new-password':'current-password')+'" minlength="8" required></label>';
+ app.innerHTML='<main class="auth-wrap"><section class="auth-card"><div class="brand"><div class="logo-mark">S</div><div><strong>SOCIAFLOW</strong><small>CLIENT WORKSPACE PLATFORM</small></div></div><span class="eyebrow">YOUR WORKSPACE. YOUR DATA.</span><h1>'+title+'</h1><p class="sub">'+(isVerify?'Enter the verification code Wix emailed to you to finish creating your account.':isRegister?'Create your secure SociaFlow account. Your workspace and records will remain private.':'Sign in securely to your private client workspace.')+'</p><div class="auth-error" id="auth-error">'+esc(err)+'</div><form id="auth-form">'+fields+'<button class="btn primary wide" id="auth-submit" type="submit">'+(isVerify?'Verify email':isRegister?'Create account':'Sign in')+'</button></form>'+(isVerify?'':'<div class="auth-divider"><span>OR CONTINUE WITH</span></div><div class="social-row"><button class="btn secondary social-btn" id="google-login" type="button"><span class="google-mark">G</span> Google</button><button class="btn secondary social-btn" id="facebook-login" type="button"><span class="facebook-mark">f</span> Facebook</button></div>')+(isRegister||isVerify?'':'<button class="link forgot" id="forgot-password" type="button">Forgot password?</button>')+'<p class="auth-switch">'+(isVerify?'Already verified? <button class="link" id="back-login" type="button">Sign in</button>':isRegister?'Already have an account? <button class="link" id="switch-auth" type="button">Sign in</button>':'New to SociaFlow? <button class="link" id="switch-auth" type="button">Create account</button>')+'</p><p class="auth-switch"><button class="link" id="owner-setup" type="button">Platform owner? Set up Super Admin access</button></p><div class="auth-foot">Client accounts are isolated from other clients. Platform administration is restricted to an individually authorised administrator account.</div></section></main>';
+ $("#auth-form").onsubmit=async e=>{
+  e.preventDefault();const btn=$("#auth-submit");btn.disabled=true;btn.textContent="Please wait…";
+  try{
+   const form=Object.fromEntries(new FormData(e.target));
+   const wix=await getWixClient();let result;
+   if(isVerify){result=await wix.auth.processVerification({verificationCode:form.verificationCode});}
+   else if(isRegister){const names=String(form.fullName||"").trim().split(/\s+/);result=await wix.auth.register({email:form.email.trim(),password:form.password,profile:{firstName:names[0]||"",lastName:names.slice(1).join(" ")}});}
+   else {result=await wix.auth.login({email:form.email.trim(),password:form.password});}
+   if(result.loginState==="EMAIL_VERIFICATION_REQUIRED"){
+    sessionStorage.setItem("sf_pending_email",form.email||"");authUI("verify","A verification code has been sent to your email.");return;
+   }
+   if(result.loginState==="OWNER_APPROVAL_REQUIRED")throw new Error("Your registration is awaiting site-owner approval. Please try again after approval.");
+   if(result.loginState!=="SUCCESS"||!result.data?.sessionToken)throw new Error(result.errorCode||"Email or password is incorrect.");
+   await establishWixSession(wix,result.data.sessionToken);
+  }catch(x){authUI(mode,x.message||"Authentication failed. Please try again.");}
+ };
+ $("#switch-auth")?.addEventListener("click",()=>authUI(isRegister?"login":"register"));
+ $("#back-login")?.addEventListener("click",()=>authUI("login"));
+ $("#owner-setup").onclick=()=>{sessionStorage.setItem("sf_admin_claim","1");if(isRegister||isVerify)authUI("login");};
+ $("#google-login")?.addEventListener("click",()=>startSocialLogin("google"));
+ $("#facebook-login")?.addEventListener("click",()=>startSocialLogin("facebook"));
+ $("#forgot-password")?.addEventListener("click",async()=>{const email=$("input[name=email]")?.value?.trim();if(!email){$("#auth-error").textContent="Enter your email address first.";return;}try{const wix=await getWixClient();await wix.auth.sendPasswordResetEmail(email,SOCIAFLOW_URL+"/");$("#auth-error").textContent="Password reset instructions have been sent if this email belongs to a member.";}catch(x){$("#auth-error").textContent=x.message||"Could not send the reset email.";}});
+}
+function base64url(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}
+async function createPkce(){const verifier=base64url(crypto.getRandomValues(new Uint8Array(32)));const challenge=base64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));const stateValue=base64url(crypto.getRandomValues(new Uint8Array(32)));return {verifier,challenge,stateValue}}
+async function bridgeWixAccessToken(accessToken){
+ const response=await fetch(SUPABASE_URL+"/functions/v1/wix-session-bridge",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({wixAccessToken:accessToken})});
+ const result=await response.json();if(!response.ok||!result.token_hash)throw new Error(result.error||"Could not create your secure SociaFlow session.");
+ const {data,error}=await db.auth.verifyOtp({token_hash:result.token_hash,type:"magiclink"});if(error)throw error;if(!data.session)throw new Error("The secure workspace session was not created.");
+}
+async function establishWixSession(wix,sessionToken){
+ // The SDK's hidden-iframe exchange is the supported desktop flow. Mobile browsers
+ // use the documented full-page PKCE exchange to avoid third-party-cookie failures.
+ const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||matchMedia("(pointer:coarse)").matches;
+ if(!mobile){
+  let tokens;
+  try{tokens=await wix.auth.getMemberTokensForDirectLogin(sessionToken);}
+  catch(e){if(!navigator.onLine)throw e;}
+  if(tokens){wix.auth.setTokens(tokens);await bridgeWixAccessToken(tokens.accessToken.value);history.replaceState({},document.title,location.pathname+location.search);return;}
+ }
+ const pkce=await createPkce();const visitorTokens=wix.auth.getTokens();
+ if(!visitorTokens?.accessToken?.value)throw new Error("Wix visitor session is unavailable. Please reload and try again.");
+ const redirectResponse=await fetch("https://www.wixapis.com/_api/redirects-api/v1/redirect-session",{method:"POST",headers:{"Content-Type":"application/json",authorization:visitorTokens.accessToken.value},body:JSON.stringify({auth:{authRequest:{clientId:WIX_CLIENT_ID,codeChallenge:pkce.challenge,codeChallengeMethod:"S256",responseMode:"query",responseType:"code",scope:"offline_access",redirectUri:SOCIAFLOW_URL+"/",sessionToken,state:pkce.stateValue}},callbacks:{postFlowUrl:SOCIAFLOW_URL+"/"}})});
+ const redirectData=await redirectResponse.json();const fullUrl=redirectData.redirectSession?.fullUrl;if(!redirectResponse.ok||!fullUrl)throw new Error(redirectData.message||redirectData.error||"Wix could not complete the secure sign-in redirect.");
+ sessionStorage.setItem("sf_wix_verifier",pkce.verifier);sessionStorage.setItem("sf_wix_state",pkce.stateValue);location.assign(fullUrl);
+}
+async function startSocialLogin(idp){
+ try{const wix=await getWixClient();const oauthData=wix.auth.generateOAuthData(SOCIAFLOW_URL+"/",SOCIAFLOW_URL+"/");localStorage.setItem("sf_wix_oauth_data",JSON.stringify(oauthData));const {authUrl}=await wix.auth.getAuthUrl(oauthData,{idp});location.assign(authUrl);}
+ catch(e){authUI("login",e.message||"Could not start social sign-in.");}
 }
 async function finishWixLogin(){
- const params=new URLSearchParams(location.hash.replace(/^#/,""));
- const oauthError=params.get("error_description")||params.get("error");
- if(oauthError){history.replaceState({},document.title,location.pathname+location.search);throw new Error(oauthError)}
- const code=params.get("code");
- if(!code)return false;
- const returnedState=params.get("state");
- const expectedState=sessionStorage.getItem("sf_wix_state");
- const verifier=sessionStorage.getItem("sf_wix_verifier");
+ const params=new URLSearchParams(location.search);const oauthError=params.get("error_description")||params.get("error");
+ if(oauthError){history.replaceState({},document.title,location.pathname);throw new Error(oauthError);}
+ const wix=await getWixClient();
+ const oauthData=localStorage.getItem("sf_wix_oauth_data");
+ if(oauthData){
+  const returned=wix.auth.parseFromUrl();if(returned?.code&&returned?.state){const tokens=await wix.auth.getMemberTokens(returned.code,returned.state,JSON.parse(oauthData));wix.auth.setTokens(tokens);localStorage.removeItem("sf_wix_oauth_data");await bridgeWixAccessToken(tokens.accessToken.value);history.replaceState({},document.title,location.pathname);return true;}
+ }
+ const code=params.get("code"),returnedState=params.get("state");if(!code)return false;
+ const expectedState=sessionStorage.getItem("sf_wix_state"),verifier=sessionStorage.getItem("sf_wix_verifier");
  if(!returnedState||!expectedState||returnedState!==expectedState||!verifier)throw new Error("Wix sign-in could not be verified. Please try again.");
- app.innerHTML='<main class="auth-wrap"><section class="auth-card"><div class="brand"><div class="logo-mark">S</div><strong>SOCIAFLOW</strong></div><h1>Securing your session…</h1><p class="sub">Verifying your Wix member account.</p></section></main>';
- const response=await fetch(SUPABASE_URL+"/functions/v1/wix-session-bridge",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({code,codeVerifier:verifier,redirectUri:location.origin+"/"})});
- const result=await response.json();
- if(!response.ok||!result.token_hash)throw new Error(result.error||"Could not complete Wix sign-in.");
- const {data,error}=await db.auth.verifyOtp({token_hash:result.token_hash,type:"magiclink"});
- if(error)throw error;
- if(!data.session)throw new Error("The secure workspace session was not created. Please try again.");
- sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");
- history.replaceState({},document.title,location.pathname+location.search);
- return true;
+ const response=await fetch(SUPABASE_URL+"/functions/v1/wix-session-bridge",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({code,codeVerifier:verifier,redirectUri:SOCIAFLOW_URL+"/"})});
+ const result=await response.json();if(!response.ok||!result.token_hash)throw new Error(result.error||"Could not complete Wix sign-in.");
+ const {data,error}=await db.auth.verifyOtp({token_hash:result.token_hash,type:"magiclink"});if(error)throw error;if(!data.session)throw new Error("The secure workspace session was not created.");
+ sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");history.replaceState({},document.title,location.pathname);return true;
 }
 async function logout(){
- sessionStorage.removeItem("sf_wix_access_token");sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");
- await db.auth.signOut();
- location.reload();
+ sessionStorage.removeItem("sf_wix_access_token");sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");localStorage.removeItem("sf_wix_oauth_data");
+ await db.auth.signOut();location.reload();
 }
 async function rpc(name,args={}){const {data,error}=await db.rpc(name,args);if(error)throw error;return data}
 async function boot(){const {data:{session}}=await db.auth.getSession();if(!session){authUI();return}state.user=session.user;try{state.admin=!!(await rpc("is_platform_admin"));}catch{state.admin=false}
