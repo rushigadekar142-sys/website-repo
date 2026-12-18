@@ -1,6 +1,6 @@
 import { subscribeMember, getMemberState, login, register, verifyEmail, logout } from "/js/wix/member-store.js";
 import { startGoogleLogin, startFacebookLogin, sendPasswordResetEmail } from "/js/wix/auth.js";
-import { queryItems, insertItem, patchItemFields } from "/js/wix/items.js";
+import { queryItems, insertItem, patchItemFields } from "/js/vistaar/sheets.js";
 
 const COL={projects:"EkdantProjects",contacts:"EkdantContacts",activity:"EkdantActivity"};
 const S={INTERESTED:"Interested",NOT_INTERESTED:"Not Interested",NOT_PICKED:"Not Picked",WRONG_NUMBER:"Wrong Number",NEW:"New"};
