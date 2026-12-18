@@ -231,7 +231,7 @@ async function pkce() {
  */
 const GOOGLE_IDP = "0e6a50f5-b523-4e29-990d-f37fa2ffdd69";
 const FACEBOOK_IDP = "3ecad13f-52c3-483d-911f-31dbcf2a6d23";
-async function startSocialLogin(provider, idp) {
+async function startSocialLogin(provider, idp, returnTo = "/") {
     const providerKey = provider.toLowerCase();
     const storageKey = "ekdant-" + providerKey + "-oauth";
     const queryKey = "start" + provider + "Login";
@@ -245,7 +245,7 @@ async function startSocialLogin(provider, idp) {
     const redirectUri = new URL("/auth/callback.html", base).href;
     const { verifier, challenge } = await pkce();
     const state = randomString();
-    const returnUrl = new URL("/", base).href;
+    const returnUrl = new URL(returnTo, base).href;
     localStorage.setItem(storageKey, JSON.stringify({ verifier, state, redirectUri, returnUrl, startedAt: Date.now() }));
     await accessVisitorToken();
     const response = await wixRequest(GOOGLE_REDIRECT_SESSION, {
