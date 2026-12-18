@@ -27,7 +27,7 @@ function collectionName(value) {
   if (!name) throw new Error("Unknown Vistaar CRM collection: " + value);
   return name;
 }
-async function request(action, collection, extra = {}) {
+async function requestEnvelope(action, collection, extra = {}) {
   const token = await accessToken();
   const response = await fetch("/api/vistaar-db", {
     method: "POST",
@@ -41,16 +41,19 @@ async function request(action, collection, extra = {}) {
   try { result = await response.json(); }
   catch { throw new Error("Vistaar CRM returned an invalid server response."); }
   if (!response.ok || result.success !== true) throw new Error(result.error || "Vistaar CRM database request failed.");
-  return result.data;
+  return result;
+}
+async function request(action, collection, extra = {}) {
+  return (await requestEnvelope(action, collection, extra)).data;
 }
 export async function queryItems(collectionId, query = {}) {
   const limit = Math.max(1, Math.min(200, Number(query.limit) || 100));
   const skip = Math.max(0, Number(query.skip) || 0);
-  const result = await request("list", collectionId, { limit, offset: skip });
+  const result = await requestEnvelope("list", collectionId, { limit, offset: skip });
   return {
-    items: Array.isArray(result) ? result : [],
-    hasNext: Boolean(result?.hasNext),
-    total: Number(result?.total) || 0
+    items: Array.isArray(result.data) ? result.data : [],
+    hasNext: Boolean(result.hasNext),
+    total: Number(result.total) || 0
   };
 }
 export async function getItemById(collectionId, itemId) {
