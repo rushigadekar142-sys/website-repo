@@ -347,7 +347,7 @@ export async function sendPasswordResetEmail(email) {
         body: {
             email: normalized,
             redirect: {
-                url: CANONICAL_APP_ORIGIN + "/",
+                url: CANONICAL_APP_ORIGIN + "/auth/callback.html",
                 clientId: WIX_CLIENT_ID
             }
         }
