@@ -18,6 +18,7 @@ Keep the secret server-side. Never prefix it with `VITE_`, `NEXT_PUBLIC_`, or ex
 ### Bridge endpoints
 
 - `GET /api/vistaar-db`: reports whether server-side configuration is present.
+- `GET /api/vistaar-db?check=1`: performs an authenticated, read-only Apps Script `ping` from Vercel. A `connected` response confirms the Vercel-to-Apps-Script request and secret are accepted; it does not test CRM record writes or migration.
 - `POST /api/vistaar-db`: accepts JSON actions `ping`, `list`, `get`, `upsert`, and `delete`. The bridge injects the secret and validates collection names.
 
 Example POST body (no secret is sent by the browser):
