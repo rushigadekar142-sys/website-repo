@@ -21,12 +21,16 @@ async function allItems(collection) {
   } while (page.hasNext);
   return out;
 }
-function role(p) {
+function baseRole(p) {
   const me = String(state.member && state.member.loginEmail || "").toLowerCase();
   if (!p || !me) return "none";
   if (String(p.createdBy || "").toLowerCase() === me) return "owner";
   const share = (p.memberEmails || []).find(x => String(x).split("::")[0].toLowerCase() === me);
   return share ? String(share).split("::")[1] || "viewer" : "none";
+}
+function role(p) {
+  if (/paused|suspended|archived/i.test(String(p?.status || ""))) return "none";
+  return baseRole(p);
 }
 function allowedProjects() { return state.projects.filter(p => role(p) !== "none"); }
 function leads() {
@@ -274,7 +278,7 @@ function campaignsView() {
 
 
 function workspacesView() {
-  const rows = allowedProjects().slice().sort((a,b) => new Date(b.createdAt || b._createdDate || 0) - new Date(a.createdAt || a._createdDate || 0));
+  const rows = state.projects.filter(p => baseRole(p) !== "none").slice().sort((a,b) => new Date(b.createdAt || b._createdDate || 0) - new Date(a.createdAt || a._createdDate || 0));
   return head("CLIENT & PROJECT ADMIN", "Workspaces", "Each Vistaar project is a separate working space with its own leads, tasks, campaigns and team access.", '<button class="btn btn-primary" data-crm-action="new-workspace">＋ Create workspace</button>') +
     '<div class="crm-filter-row"><span class="crm-muted">' + rows.length + ' workspaces available to this account</span></div>' +
     (rows.length ? '<div class="crm-table-wrap"><table class="crm-table"><thead><tr><th>WORKSPACE</th><th>YOUR ROLE</th><th>LEADS</th><th>TASKS</th><th>CAMPAIGNS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>' +
@@ -293,7 +297,7 @@ async function saveWorkspace(form) {
 }
 async function toggleWorkspace(id) {
   const p = state.projects.find(x => x._id === id);
-  if (!p || role(p) !== "owner") throw Error("Only the workspace owner can change its status.");
+  if (!p || baseRole(p) !== "owner") throw Error("Only the workspace owner can change its status.");
   const paused = /paused|suspended|archived/i.test(p.status || "");
   const status = paused ? "Active" : "Paused";
   await patchItemFields(COL.projects, id, { status });
