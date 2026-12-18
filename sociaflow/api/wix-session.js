@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
     if (!tokenResponse.ok || !tokens.access_token) {
       return res.status(401).json({ error: tokens.message || tokens.error || "Wix authorization code could not be exchanged." });
     }
-    const memberResponse = await fetch("https://www.wixapis.com/members/v1/members/my", {
+    const memberResponse = await fetch("https://www.wixapis.com/members/v1/members/my?fieldSet=FULL", {
       headers: { "Authorization": tokens.access_token }
     });
     const memberResult = await memberResponse.json();
