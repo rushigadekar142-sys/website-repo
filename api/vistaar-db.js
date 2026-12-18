@@ -25,10 +25,57 @@ function send(res, status, payload) {
 
 module.exports = async function handler(req, res) {
   if (req.method === "GET") {
-    const configured = Boolean(
-      process.env.VISTAAR_SHEETS_API_URL &&
-      process.env.VISTAAR_SHEETS_API_SECRET
-    );
+    const endpoint = process.env.VISTAAR_SHEETS_API_URL;
+    const secret = process.env.VISTAAR_SHEETS_API_SECRET;
+    const configured = Boolean(endpoint && secret);
+    const url = new URL(req.url || "/", "https://vistaar.local");
+
+    // A read-only ping verifies the complete Vercel -> Apps Script -> Sheets path.
+    // It does not create, update, or delete any CRM record.
+    if (url.searchParams.get("check") === "1") {
+      if (!configured) {
+        return send(res, 503, {
+          application: "Vistaar CRM Sheets Bridge",
+          status: "awaiting_configuration"
+        });
+      }
+      try {
+        const upstream = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "ping", token: secret }),
+          redirect: "follow",
+          signal: AbortSignal.timeout(25000)
+        });
+        const body = await upstream.text();
+        let data;
+        try { data = JSON.parse(body); } catch {
+          return send(res, 502, {
+            application: "Vistaar CRM Sheets Bridge",
+            status: "invalid_upstream_response"
+          });
+        }
+        if (!upstream.ok || data.success !== true) {
+          return send(res, 502, {
+            application: "Vistaar CRM Sheets Bridge",
+            status: "upstream_error",
+            error: data.error || "Apps Script ping failed."
+          });
+        }
+        return send(res, 200, {
+          application: "Vistaar CRM Sheets Bridge",
+          status: "connected",
+          check: "ping_passed"
+        });
+      } catch (error) {
+        return send(res, 502, {
+          application: "Vistaar CRM Sheets Bridge",
+          status: "upstream_unreachable",
+          error: error && error.name === "TimeoutError" ? "Apps Script ping timed out." : "Apps Script connection failed."
+        });
+      }
+    }
+
     return send(res, configured ? 200 : 503, {
       application: "Vistaar CRM Sheets Bridge",
       status: configured ? "configured" : "awaiting_configuration"
