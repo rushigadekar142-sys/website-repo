@@ -37,22 +37,19 @@ async function finishWixLogin(){
  const verifier=sessionStorage.getItem("sf_wix_verifier");
  if(!returnedState||!expectedState||returnedState!==expectedState||!verifier)throw new Error("Wix sign-in could not be verified. Please try again.");
  app.innerHTML='<main class="auth-wrap"><section class="auth-card"><div class="brand"><div class="logo-mark">S</div><strong>SOCIAFLOW</strong></div><h1>Securing your session…</h1><p class="sub">Verifying your Wix member account.</p></section></main>';
- const response=await fetch("/api/wix-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,codeVerifier:verifier,redirectUri:location.origin+"/"})});
+ const response=await fetch(SUPABASE_URL+"/functions/v1/wix-session-bridge",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({code,codeVerifier:verifier,redirectUri:location.origin+"/"})});
  const result=await response.json();
  if(!response.ok||!result.token_hash)throw new Error(result.error||"Could not complete Wix sign-in.");
  const {data,error}=await db.auth.verifyOtp({token_hash:result.token_hash,type:"magiclink"});
  if(error)throw error;
  if(!data.session)throw new Error("The secure workspace session was not created. Please try again.");
- if(result.wix_access_token)sessionStorage.setItem("sf_wix_access_token",result.wix_access_token);
  sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");
  history.replaceState({},document.title,location.pathname+location.search);
  return true;
 }
 async function logout(){
- const wixToken=sessionStorage.getItem("sf_wix_access_token");
  sessionStorage.removeItem("sf_wix_access_token");sessionStorage.removeItem("sf_wix_verifier");sessionStorage.removeItem("sf_wix_state");
  await db.auth.signOut();
- if(wixToken){try{const r=await fetch("/api/wix-logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accessToken:wixToken})});const d=await r.json();if(r.ok&&d.fullUrl){location.assign(d.fullUrl);return}}catch{}}
  location.reload();
 }
 async function rpc(name,args={}){const {data,error}=await db.rpc(name,args);if(error)throw error;return data}
