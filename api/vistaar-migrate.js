@@ -71,7 +71,7 @@ async function targetIds(collection) {
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") return send(res, 405, { success: false, error: "GET only." });
   const url = new URL(req.url || "/", "https://vistaar.local");
-  const expected = process.env.VISTAAR_MIGRATION_SECRET;
+  const expected = process.env.VISTAAR_MIGRATION_SECRET || process.env.VISTAAR_SHEETS_API_SECRET;
   if (!expected || url.searchParams.get("key") !== expected) return send(res, 401, { success: false, error: "Unauthorized migration request." });
   if (!process.env.VISTAAR_SHEETS_API_URL || !process.env.VISTAAR_SHEETS_API_SECRET) return send(res, 503, { success: false, error: "Sheets is not configured." });
 
