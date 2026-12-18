@@ -1,5 +1,5 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
-import { queryItems, insertItem, patchItemFields } from "/js/wix/items.js";
+import { queryItems, insertItem, patchItemFields } from "/js/vistaar/sheets.js";
 
 const COL = { projects: "EkdantProjects", contacts: "EkdantContacts", activity: "EkdantActivity", tasks: "EkdantTasks", campaigns: "EkdantCampaigns" };
 const STAGES = ["New Lead", "Attempted", "Connected", "Interested", "Proposal Sent", "Negotiation", "Converted / Won", "Lost"];
