@@ -4,7 +4,7 @@
  * access token with Wix before reading or changing CRM records in Sheets.
  */
 const COLLECTIONS = new Set(["leads","contacts","projects","tasks","campaigns","activities","followups","team","settings"]);
-const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my";
+const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my?fieldSet=FULL";
 const MAX_BODY_BYTES = 1024 * 1024;
 
 function send(res, status, payload) {
