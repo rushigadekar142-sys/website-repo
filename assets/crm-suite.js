@@ -272,10 +272,40 @@ function campaignsView() {
       '</tbody></table></div>' : '<section class="panel crm-empty"><b>No campaigns yet</b><p>Add a campaign to track spend and results.</p><button class="btn btn-primary" data-crm-action="new-campaign">＋ Add campaign</button></section>');
 }
 
+
+function workspacesView() {
+  const rows = allowedProjects().slice().sort((a,b) => new Date(b.createdAt || b._createdDate || 0) - new Date(a.createdAt || a._createdDate || 0));
+  return head("CLIENT & PROJECT ADMIN", "Workspaces", "Each Vistaar project is a separate working space with its own leads, tasks, campaigns and team access.", '<button class="btn btn-primary" data-crm-action="new-workspace">＋ Create workspace</button>') +
+    '<div class="crm-filter-row"><span class="crm-muted">' + rows.length + ' workspaces available to this account</span></div>' +
+    (rows.length ? '<div class="crm-table-wrap"><table class="crm-table"><thead><tr><th>WORKSPACE</th><th>YOUR ROLE</th><th>LEADS</th><th>TASKS</th><th>CAMPAIGNS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>' +
+      rows.map(p => { const own = role(p) === "owner"; const contacts = state.contacts.filter(c => c.projectId === p._id).length; const tasks = state.tasks.filter(t => t.projectId === p._id).length; const campaigns = state.campaigns.filter(c => c.projectId === p._id).length; return '<tr><td><b>' + esc(p.name || "Untitled workspace") + '</b><small>' + esc(p.description || "Client workspace") + '</small></td><td>' + esc(role(p)) + '</td><td>' + contacts + '</td><td>' + tasks + '</td><td>' + campaigns + '</td><td><span class="status-pill">' + esc(p.status || "Active") + '</span></td><td><button class="btn btn-secondary" data-crm-action="open-workspace" data-id="' + p._id + '">Open</button> ' + (own ? '<button class="btn btn-secondary" data-crm-action="toggle-workspace" data-id="' + p._id + '">' + (/paused|suspended|archived/i.test(p.status || "") ? "Reactivate" : "Pause") + '</button>' : '') + '</td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<section class="panel crm-empty"><b>No workspaces yet</b><p>Create a workspace for a client or project.</p><button class="btn btn-primary" data-crm-action="new-workspace">＋ Create workspace</button></section>');
+}
+function newWorkspaceModal() {
+  openModal("Create client workspace", '<form id="crm-workspace-form"><div class="crm-form-grid"><label>Workspace name *<input name="name" required></label><label>Status<select name="status"><option>Active</option><option>Paused</option></select></label><label class="crm-wide">Description<textarea name="description" placeholder="Client, business or project details"></textarea></label></div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Create workspace</button></div></form>');
+}
+async function saveWorkspace(form) {
+  const d = new FormData(form), name = String(d.get("name") || "").trim();
+  if (!name) throw Error("Workspace name is required.");
+  const saved = await insertItem(COL.projects, { name, description: String(d.get("description") || "").trim(), createdBy: state.member.loginEmail || "", memberEmails: [], memberRoles: {}, status: String(d.get("status") || "Active"), createdAt: new Date() });
+  if (!saved?._id) throw Error("Wix did not confirm that the workspace was saved.");
+  closeModal(); await reload(); toast("Workspace created successfully.");
+}
+async function toggleWorkspace(id) {
+  const p = state.projects.find(x => x._id === id);
+  if (!p || role(p) !== "owner") throw Error("Only the workspace owner can change its status.");
+  const paused = /paused|suspended|archived/i.test(p.status || "");
+  const status = paused ? "Active" : "Paused";
+  await patchItemFields(COL.projects, id, { status });
+  await insertItem(COL.activity, { projectId: id, contactId: "", activityType: "Workspace status", happenedAt: new Date(), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", remark: p.name + " → " + status });
+  await reload(); toast("Workspace " + status.toLowerCase() + ".");
+}
+
 function render() {
   const host = $("#crm-page");
   if (!host) return;
   host.innerHTML = state.view === "overview" ? overview() :
+    state.view === "workspaces" ? workspacesView() :
     state.view === "tasks" ? tasksView() :
     state.view === "campaigns" ? campaignsView() :
     state.view === "pipeline" ? pipeline() :
@@ -454,6 +484,9 @@ function click(e) {
   if (b) {
     const a = b.dataset.crmAction;
     if (a === "new-lead") newLeadModal();
+    if (a === "new-workspace") newWorkspaceModal();
+    if (a === "open-workspace") { state.projectId=b.dataset.id; setView("leads"); }
+    if (a === "toggle-workspace") toggleWorkspace(b.dataset.id).catch(err=>toast("Workspace update failed: "+err.message));
     if (a === "new-task") newTaskModal();
     if (a === "new-campaign") newCampaignModal();
     if (a === "new-activity") newActivityModal();
@@ -473,6 +506,7 @@ async function submit(e) {
     try { await saveLead(e.target); } catch (err) { if (button) { button.disabled = false; button.textContent = "Save lead"; } toast("Lead not saved: " + err.message); }
   }
   if (e.target.id === "crm-activity-form") { e.preventDefault(); try { await saveActivity(e.target); } catch(err) { toast("Activity not saved: "+err.message); } }
+  if (e.target.id === "crm-workspace-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Creating…"} try{await saveWorkspace(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Create workspace"}toast("Workspace not created: "+err.message)} }
   if (e.target.id === "crm-task-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Saving…"} try{await saveTask(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Save task"}toast("Task not saved: "+err.message)} }
   if (e.target.id === "crm-campaign-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Saving…"} try{await saveCampaign(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Save campaign"}toast("Campaign not saved: "+err.message)} }
   if (e.target.id === "crm-access-form") { e.preventDefault(); try { await saveAccess(e.target); } catch(err) { toast("Access not saved: "+err.message); } }
@@ -506,7 +540,7 @@ function mount() {
     nav.querySelectorAll(":scope > .nav-item, :scope > .nav-label").forEach(el => { el.style.display = "none"; });
     const group = document.createElement("span"); group.className = "nav-label"; group.textContent = "VISTAAR CRM";
     nav.append(group);
-    [["overview", "CRM Overview"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["tasks", "Tasks"], ["campaigns", "Campaigns"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
+    [["overview", "CRM Overview"], ["workspaces", "Workspaces"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["tasks", "Tasks"], ["campaigns", "Campaigns"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
       const button = document.createElement("button"); button.className = "nav-item crm-nav-item"; button.dataset.crmView = x[0]; button.textContent = x[1]; button.addEventListener("click", () => setView(x[0])); nav.append(button);
     });
   }
