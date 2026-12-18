@@ -34,6 +34,7 @@ Required Vercel environment variables for activation:
 - `META_WEBHOOK_VERIFY_TOKEN`
 - `META_PAGE_ACCESS_TOKEN` (must have lead retrieval permission)
 - `VISTAAR_META_PROJECT_ID`
+- `META_PAGE_ID`
 - Optional: `META_GRAPH_API_VERSION` (defaults to `v23.0`)
 
 The Meta app must subscribe to the Page's `leadgen` webhook field. Do not expose any of these secrets in frontend code.
