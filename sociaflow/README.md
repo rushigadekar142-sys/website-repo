@@ -35,9 +35,9 @@ Multi-tenant client CRM platform.
 The existing Wix SociaFlow Headless site is the identity provider. SociaFlow redirects members to Wix for sign-in, then verifies the returned Wix member token server-side. A protected server-side bridge issues the internal workspace session used by the existing PostgreSQL row-level security policies. Supabase is not shown as a login provider to clients; it remains the CRM database and internal authorization session layer.
 
 ## Wix authentication setup
-1. Confirm the Wix Headless client ID in the SociaFlow site's Headless Settings. The current integration is configured with the previously recorded OAuth app ID `b8f2c592-ba18-4af7-9d13-8836a7116e33`; replace it if Headless Settings shows a different client ID.
-2. Add this exact authorization redirect URI in Wix Headless Settings: `https://sociaflow-platform.vercel.app/`.
-3. Enable the desired member sign-in methods in Wix Members Area / member login settings (email, Google, Facebook). Provider buttons are supplied by Wix's hosted login page.
+1. The existing Wix Headless OAuth client ID was verified as `b8f2c592-ba18-4af7-9d13-8836a7116e33`.
+2. The exact authorization redirect URI `https://sociaflow-platform.vercel.app/` and its redirect domain have already been added to that Wix OAuth app and read back successfully.
+3. In Wix Member Authentication settings, enable the desired member sign-in methods (email, Google, Facebook). The Wix-hosted login page only shows social buttons that are enabled for the site. Wix Members Area is installed on this site.
 4. In Vercel project `sociaflow-platform`, add the encrypted Production environment variable `SUPABASE_SERVICE_ROLE_KEY` using the server-side service_role key from Supabase Project Settings → API Keys. Never add this key to frontend code or GitHub.
 5. Redeploy SociaFlow after adding the environment variable. The API route `/api/wix-session` uses it to validate the Wix member identity and create the internal session needed by existing workspace RLS.
 6. Open `https://sociaflow-platform.vercel.app`, choose **Continue with Wix**, and sign in. For first admin setup, choose **Platform owner? Set up Super Admin access** before signing in, then enter the one-time setup code after authentication.
