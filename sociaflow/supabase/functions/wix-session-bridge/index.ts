@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const WIX_CLIENT_ID = "a1a12138-ce0d-4a00-b121-cec332cdd4ae";
+const WIX_CLIENT_IDS = ["1596b6fe-d8f5-4ecf-9bee-94ab3f65bfd1", "a1a12138-ce0d-4a00-b121-cec332cdd4ae"];
 const SITE_URL = "https://sociaflow-platform.vercel.app";
 const ALLOWED_ORIGIN = SITE_URL;
 
@@ -27,37 +27,51 @@ Deno.serve(async (req: Request) => {
 
   try {
     const body = await req.json();
-    const code = typeof body.code === "string" ? body.code : "";
-    const codeVerifier = typeof body.codeVerifier === "string" ? body.codeVerifier : "";
-    const redirectUri = typeof body.redirectUri === "string" ? body.redirectUri : "";
+    let wixAccessToken = typeof body.wixAccessToken === "string" ? body.wixAccessToken : "";
 
-    if (!code || code.length > 4096 ||
-        !/^[A-Za-z0-9_-]{43,128}$/.test(codeVerifier) ||
-        redirectUri !== SITE_URL + "/") {
-      return json({ error: "Invalid Wix callback request." }, 400);
+    // Mobile full-page PKCE callback: exchange the one-time code server-side.
+    if (!wixAccessToken) {
+      const code = typeof body.code === "string" ? body.code : "";
+      const codeVerifier = typeof body.codeVerifier === "string" ? body.codeVerifier : "";
+      const redirectUri = typeof body.redirectUri === "string" ? body.redirectUri : "";
+
+      if (!code || code.length > 4096 ||
+          !/^[A-Za-z0-9_-]{43,128}$/.test(codeVerifier) ||
+          redirectUri !== SITE_URL + "/") {
+        return json({ error: "Invalid Wix callback request." }, 400);
+      }
+
+      let tokenError = "Wix authorization could not be verified.";
+      for (const clientId of WIX_CLIENT_IDS) {
+        const tokenResponse = await fetch("https://www.wixapis.com/oauth2/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId,
+            grantType: "authorization_code",
+            redirectUri: SITE_URL + "/",
+            code,
+            codeVerifier
+          })
+        });
+        const tokens = await tokenResponse.json();
+        if (tokenResponse.ok && tokens.access_token) {
+          wixAccessToken = tokens.access_token;
+          break;
+        }
+        tokenError = tokens.message || tokens.error || tokenError;
+      }
+      if (!wixAccessToken) return json({ error: tokenError }, 401);
     }
 
-    // Exchange the one-time Wix authorization code using PKCE.
-    const tokenResponse = await fetch("https://www.wixapis.com/oauth2/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        clientId: WIX_CLIENT_ID,
-        grantType: "authorization_code",
-        redirectUri: SITE_URL + "/",
-        code,
-        codeVerifier
-      })
-    });
-    const tokens = await tokenResponse.json();
-    if (!tokenResponse.ok || !tokens.access_token) {
-      return json({ error: tokens.message || tokens.error || "Wix authorization could not be verified." }, 401);
+    if (!wixAccessToken || wixAccessToken.length > 12000) {
+      return json({ error: "A valid Wix member access token is required." }, 401);
     }
 
     // Resolve the authenticated Wix member on the server. Never trust an email
     // or member ID supplied by the browser.
     const memberResponse = await fetch("https://www.wixapis.com/members/v1/members/my?fieldSet=FULL", {
-      headers: { "Authorization": tokens.access_token }
+      headers: { "Authorization": wixAccessToken }
     });
     const memberResult = await memberResponse.json();
     const member = memberResult.member;
