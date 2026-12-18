@@ -331,9 +331,10 @@ function render() {
 function newTaskModal() {
   const editable = allowedProjects().filter(p => ["owner","editor"].includes(role(p)));
   if (!editable.length) { toast("No editable project is available."); return; }
-  const contacts = state.contacts.filter(c => !state.projectId || c.projectId === state.projectId);
+  const defaultProjectId = editable.some(p => p._id === state.projectId) ? state.projectId : editable[0]._id;
+  const contacts = state.contacts.filter(c => c.projectId === defaultProjectId);
   openModal("Create task", '<form id="crm-task-form"><div class="crm-form-grid">' +
-    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (state.projectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
+    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (defaultProjectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
     '<label>Task title *<input name="title" required></label><label>Task type<select name="taskType"><option>General</option><option>Call</option><option>Meeting</option><option>Follow-up</option><option>Delivery</option><option>Internal</option></select></label>' +
     '<label>Assigned to<input name="assignedTo" value="' + esc(state.member.loginEmail || "") + '" placeholder="Team member email"></label><label>Priority<select name="priority"><option>Normal</option><option>High</option><option>Urgent</option><option>Low</option></select></label>' +
     '<label>Due date & time<input name="dueAt" type="datetime-local"></label><label>Related lead<select name="relatedContactId"><option value="">No linked lead</option>' + contacts.map(c => '<option value="' + c.id + '">' + esc(c.businessName || c.contactPerson || c.phone) + '</option>').join("") + '</select></label>' +
@@ -342,8 +343,9 @@ function newTaskModal() {
 function newCampaignModal() {
   const editable = allowedProjects().filter(p => ["owner","editor"].includes(role(p)));
   if (!editable.length) { toast("No editable project is available."); return; }
+  const defaultProjectId = editable.some(p => p._id === state.projectId) ? state.projectId : editable[0]._id;
   openModal("Create campaign", '<form id="crm-campaign-form"><div class="crm-form-grid">' +
-    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (state.projectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
+    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (defaultProjectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
     '<label>Campaign name *<input name="name" required></label><label>Campaign type<select name="type"><option>Lead Generation</option><option>Brand Awareness</option><option>Traffic</option><option>Engagement</option><option>Retargeting</option><option>Other</option></select></label>' +
     '<label>Platform<select name="platform"><option>Meta Ads</option><option>Facebook</option><option>Instagram</option><option>Google Ads</option><option>Website</option><option>Offline</option><option>Other</option></select></label>' +
     '<label>Objective<input name="objective" placeholder="e.g. WhatsApp enquiries"></label><label>Status<select name="status"><option>Planned</option><option>Active</option><option>Paused</option><option>Completed</option></select></label>' +
