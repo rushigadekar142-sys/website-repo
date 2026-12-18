@@ -19,8 +19,8 @@ module.exports=async function(req,res){
   return send(res,403,{success:false,error:"Meta webhook verification failed."});
  }
  if(req.method!=="POST"){res.setHeader("Allow","GET, POST");return send(res,405,{success:false,error:"Method not allowed."});}
- const appSecret=process.env.META_APP_SECRET,pageToken=process.env.META_PAGE_ACCESS_TOKEN,projectId=process.env.VISTAAR_META_PROJECT_ID;
- if(!appSecret||!pageToken||!projectId||!process.env.VISTAAR_WEBHOOK_VERIFY_TOKEN&&!process.env.META_WEBHOOK_VERIFY_TOKEN)return send(res,503,{success:false,error:"Meta Lead Ads credentials are not configured."});
+ const appSecret=process.env.META_APP_SECRET,pageToken=process.env.META_PAGE_ACCESS_TOKEN,projectId=process.env.VISTAAR_META_PROJECT_ID,pageId=process.env.META_PAGE_ID;
+ if(!appSecret||!pageToken||!projectId||!pageId||!process.env.META_WEBHOOK_VERIFY_TOKEN)return send(res,503,{success:false,error:"Meta Lead Ads credentials are not configured."});
  try{
   const raw=await rawBody(req);
   const signature=String(req.headers["x-hub-signature-256"]||"");
@@ -32,7 +32,10 @@ module.exports=async function(req,res){
   const project=await sheetsCall({action:"get",collection:"projects",id:projectId});
   if(!project)return send(res,404,{success:false,error:"Configured Vistaar project was not found."});
   const events=[];
-  for(const entry of body.entry||[])for(const change of entry.changes||[])if(change.field==="leadgen"&&change.value?.leadgen_id)events.push(change.value);
+  for(const entry of body.entry||[])for(const change of entry.changes||[])if(change.field==="leadgen"&&change.value?.leadgen_id){
+   if(String(change.value.page_id||"")!==String(pageId))return send(res,403,{success:false,error:"Webhook event came from an unconfigured Meta Page."});
+   events.push(change.value);
+  }
   const results=[];
   for(const event of events){
    const leadId=String(event.leadgen_id);
