@@ -150,14 +150,7 @@ async function callback(req, res, url) {
   const longResponse = await fetch(longUrl, { signal: AbortSignal.timeout(20000) });
   const longData = await longResponse.json();
   const userToken = longResponse.ok && longData.access_token ? longData.access_token : exchangeData.access_token;
-  const pagesUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/accounts");
-  pagesUrl.searchParams.set("fields", "id,name,access_token,tasks");
-  pagesUrl.searchParams.set("access_token", userToken);
-  const pagesResponse = await fetch(pagesUrl, { signal: AbortSignal.timeout(20000) });
-  const pagesData = await pagesResponse.json();
-  if (!pagesResponse.ok || pagesData.error) return fail(pagesData.error?.message || "Meta did not return any accessible Pages.");
-  const pages = Array.isArray(pagesData.data) ? pagesData.data : [];
-  // Store the encrypted user token separately for read-only Marketing API access.
+  // Ad Account access is independent of Facebook Page access. Retrieve and store it first.
   const adsAccountsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/adaccounts");
   adsAccountsUrl.searchParams.set("fields", "id,name,account_status,currency,timezone_name");
   adsAccountsUrl.searchParams.set("limit", "100");
@@ -168,6 +161,17 @@ async function callback(req, res, url) {
     return fail(adsAccountsData.error?.message || "Meta could not return accessible Ad Accounts. Reconnect and grant ads_read.");
   }
   const adAccounts = Array.isArray(adsAccountsData.data) ? adsAccountsData.data : [];
+  // Page access is optional for Ads Manager. It is only needed for Lead Ads/webhooks.
+  let pages = [];
+  try {
+    const pagesUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/accounts");
+    pagesUrl.searchParams.set("fields", "id,name,access_token,tasks");
+    pagesUrl.searchParams.set("access_token", userToken);
+    const pagesResponse = await fetch(pagesUrl, { signal: AbortSignal.timeout(20000) });
+    const pagesData = await pagesResponse.json();
+    if (pagesResponse.ok && !pagesData.error && Array.isArray(pagesData.data)) pages = pagesData.data;
+  } catch (_) {}
+  // Store the encrypted user token separately for read-only Marketing API access.
   for (const account of adAccounts) {
     if (!account.id) continue;
     const record = {
@@ -188,7 +192,6 @@ async function callback(req, res, url) {
     };
     await sheetsCall({ action: "upsert", collection: "settings", id: record._id, record });
   }
-  if (!pages.length) return fail("No Facebook Pages were shared with this login. Reconnect and select at least one Page.");
   let stored = 0;
   for (const page of pages) {
     if (!page.id || !page.access_token) continue;
@@ -218,8 +221,8 @@ async function callback(req, res, url) {
     await sheetsCall({ action: "upsert", collection: "settings", id: record._id, record });
     stored++;
   }
-  if (!stored) return fail("Meta returned Pages but no Page access tokens. Check the selected Page permissions.");
-  return redirect(res, { meta_connected: "1", meta_pages: String(stored) }, callback);
+  if (!adAccounts.length && !stored) return fail("No Ad Accounts or Facebook Pages were available to this login. Grant ads_read and select the correct business assets in Meta Login for Business.");
+  return redirect(res, { meta_connected: "1", meta_pages: String(stored), meta_ad_accounts: String(adAccounts.length) }, callback);
 }
 module.exports = async function handler(req, res) {
   const url = new URL(req.url || "/", "https://vistaar.local");
