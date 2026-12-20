@@ -1,6 +1,7 @@
 import { subscribeMember, getMemberState, login, register, verifyEmail, logout } from "/js/wix/member-store.js";
 import { startGoogleLogin, startFacebookLogin, sendPasswordResetEmail } from "/js/wix/auth.js";
 import { queryItems, insertItem, patchItemFields } from "/js/vistaar/sheets.js";
+import { accessToken } from "/js/wix/client.js";
 
 const COL={projects:"EkdantProjects",contacts:"EkdantContacts",activity:"EkdantActivity"};
 const S={INTERESTED:"Interested",NOT_INTERESTED:"Not Interested",NOT_PICKED:"Not Picked",WRONG_NUMBER:"Wrong Number",NEW:"New"};
@@ -211,6 +212,7 @@ function shareProjectModal(id){const p=state.projects.find(x=>x._id===id);if(!p|
 function inviteModal(){const p=state.projects.find(x=>projectRole(x)==="owner");if(p){shareProjectModal(p._id);return}toast("Create a project first, or ask its owner to share it with you.")}
 function click(e){let b=e.target.closest("[data-action]");if(b){let a=b.dataset.action;const pg=e.target.closest("[data-page]");if(pg){state.page=Math.max(1,Math.min(Math.ceil(records().length/state.pageSize),state.page+(pg.dataset.page==="next"?1:-1)));render();return}if(a==="google-login"){b.disabled=true;b.querySelector("span:last-child").textContent="Connecting to Google…";startGoogleLogin("/").catch(x=>{b.disabled=false;b.querySelector("span:last-child").textContent="Continue with Google";const err=$("#login-error");if(err)err.textContent=x.message||"Google sign-in failed"})}if(a==="new-project")newProject();if(a==="import")importModal();if(a==="close")closeModal();if(a==="open-project"){state.projectId=b.dataset.id;nav("all")}if(a==="export")exportCsv();if(a==="invite")inviteModal();if(a==="share-project")shareProjectModal(b.dataset.id);if(a==="remove-share"){const p=state.projects.find(x=>x._id===b.dataset.id);if(p&&projectRole(p)==="owner"){const next=(p.memberEmails||[]).filter(x=>emailKey(String(x).split("::")[0])!==emailKey(b.dataset.email));patchItemFields(COL.projects,p._id,{memberEmails:next}).then(()=>refresh()).then(()=>{shareProjectModal(p._id);toast("Access removed")}).catch(x=>toast("Could not remove access: "+x.message))}}}let l=e.target.closest("[data-view-link]");if(l)nav(l.dataset.viewLink)}
 async function submit(e){
+  if(e.target.id==="meta-connect-form"){e.preventDefault();const pid=String(new FormData(e.target).get("projectId")||"");if(!pid){toast("Choose a project first.");return}closeModal();await beginMetaConnection(pid);return}
   if(e.target.id==="project-form"){
     e.preventDefault();
     const form=e.target,button=form.querySelector("button[type=submit],button:not([type])"),data=new FormData(form),name=String(data.get("name")||"").trim(),description=String(data.get("description")||"").trim();
@@ -242,6 +244,30 @@ function change(e){
   if(t.matches(".status-change")){const c=state.contacts.find(x=>(x.id||x._id)===t.dataset.id);const next=t.value;t.value="";if(c&&next)changeStatus(c,next).catch(err=>toast("Status update failed: "+(err.message||String(err))));return}
 }
 function inputChange(e){if(e.target.id==="table-search"){state.page=1;state.search=e.target.value;const pos=e.target.selectionStart;render();const input=$("#table-search");if(input){input.focus();try{input.setSelectionRange(pos,pos)}catch(_){}}}}
-function bind(){document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>nav(b.dataset.view));$("#page-content").addEventListener("click",click);$("#page-content").addEventListener("change",change);$("#page-content").addEventListener("input",inputChange);$("#page-content").addEventListener("submit",submit);$("#modal-body").addEventListener("submit",submit);$("#modal-body").addEventListener("change",change);$("#modal-body").addEventListener("click",click);$("#quick-add").onclick=importModal;$("#export-btn").onclick=exportCsv;$("#modal-close").onclick=closeModal;$("#modal-backdrop").onclick=e=>{if(e.target.id==="modal-backdrop")closeModal()};$("#file-picker").onchange=e=>handleFiles(e.target.files);$("#global-search").oninput=e=>{state.page=1;state.search=e.target.value;render()};$("#logout-btn").onclick=()=>logout("/").catch(e=>toast(e.message));document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k")$("#global-search").focus();if(e.key==="Escape")closeModal()})}
-function start(){bind();window.addEventListener("online",()=>{if(state.member){toast("Internet restored · reconnecting CRM…");loadCloud()}});window.addEventListener("offline",()=>{$("#sync-state").textContent="Internet disconnected · waiting to reconnect";toast("You are offline. Vistaar will retry when internet returns.")});subscribeMember(gate);if(!getMemberState().loading)gate(getMemberState())}
+
+async function beginMetaConnection(projectId){
+  const button=$("#connect-meta-btn");
+  if(button){button.disabled=true;button.textContent="Connecting…"}
+  try{
+    const token=await accessToken();
+    const response=await fetch("/api/meta-oauth?action=start",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({projectId})});
+    const data=await response.json();
+    if(!response.ok||!data.success||!data.authorizationUrl)throw new Error(data.error||"Meta connection could not start.");
+    location.assign(data.authorizationUrl);
+  }catch(error){
+    if(button){button.disabled=false;button.textContent="Connect Meta"}
+    toast(error.message||"Meta connection could not start.");
+  }
+}
+function connectMeta(){
+  const editable=state.projects.filter(p=>canEditProject(p._id));
+  if(!editable.length){toast("You need Owner or Editor access to a project before connecting Meta.");return}
+  const selected=editable.find(p=>p._id===state.projectId);
+  if(selected){beginMetaConnection(selected._id);return}
+  if(editable.length===1){beginMetaConnection(editable[0]._id);return}
+  showModal("Connect Facebook & Instagram leads","META LEAD ADS",'<form id="meta-connect-form"><div class="field"><label>Choose destination project</label><select name="projectId" required>'+editable.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.name||"Untitled project")+'</option>').join("")+'</select></div><div class="notice">New leads from the selected Facebook Page will be saved in this project.</div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-action="close">Cancel</button><button type="submit" class="btn btn-primary">Continue to Meta</button></div></form>');
+}
+
+function bind(){document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>nav(b.dataset.view));$("#page-content").addEventListener("click",click);$("#page-content").addEventListener("change",change);$("#page-content").addEventListener("input",inputChange);$("#page-content").addEventListener("submit",submit);$("#modal-body").addEventListener("submit",submit);$("#modal-body").addEventListener("change",change);$("#modal-body").addEventListener("click",click);$("#quick-add").onclick=importModal;$("#export-btn").onclick=exportCsv;$("#connect-meta-btn").onclick=connectMeta;$("#modal-close").onclick=closeModal;$("#modal-backdrop").onclick=e=>{if(e.target.id==="modal-backdrop")closeModal()};$("#file-picker").onchange=e=>handleFiles(e.target.files);$("#global-search").oninput=e=>{state.page=1;state.search=e.target.value;render()};$("#logout-btn").onclick=()=>logout("/").catch(e=>toast(e.message));document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k")$("#global-search").focus();if(e.key==="Escape")closeModal()})}
+function start(){bind();const metaParams=new URLSearchParams(location.search);if(metaParams.get("meta_connected")==="1"){history.replaceState(null,"",location.pathname);setTimeout(()=>toast("Meta connected. "+(metaParams.get("meta_pages")||"0")+" Facebook Page(s) linked."),500)}else if(metaParams.get("meta_error")){const message=metaParams.get("meta_error");history.replaceState(null,"",location.pathname);setTimeout(()=>toast("Meta connection: "+message),500)}window.addEventListener("online",()=>{if(state.member){toast("Internet restored · reconnecting CRM…");loadCloud()}});window.addEventListener("offline",()=>{$("#sync-state").textContent="Internet disconnected · waiting to reconnect";toast("You are offline. Vistaar will retry when internet returns.")});subscribeMember(gate);if(!getMemberState().loading)gate(getMemberState())}
 start();
