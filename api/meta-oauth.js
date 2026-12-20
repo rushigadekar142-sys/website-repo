@@ -179,7 +179,7 @@ async function callback(req, res, url) {
 module.exports = async function handler(req, res) {
   const url = new URL(req.url || "/", "https://vistaar.local");
   try {
-    if (req.method === "POST" && url.pathname.endsWith("/start")) return await start(req, res);
+    if (req.method === "POST" && url.searchParams.get("action") === "start") return await start(req, res);
     if (req.method === "GET" && url.searchParams.has("code") || req.method === "GET" && url.searchParams.has("error")) return await callback(req, res, url);
     if (req.method === "GET") return send(res, 200, { application: "Vistaar CRM Meta OAuth", status: "online", callback: CALLBACK });
     res.setHeader("Allow", "GET, POST");
