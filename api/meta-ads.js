@@ -71,7 +71,7 @@ module.exports = async function handler(req, res) {
     if (url.searchParams.get("action") === "accounts") {
       const listed = await sheetsCall({ action: "list", collection: "settings", limit: 500, offset: 0 });
       const rows = Array.isArray(listed) ? listed : Array.isArray(listed?.items) ? listed.items : Array.isArray(listed?.records) ? listed.records : [];
-      const accounts = rows.filter(row => row && row.provider === "facebook_ads" && String(row.projectId) === projectId && String(row.wixMemberId) === member.id)
+      const accounts = rows.filter(row => row && row.provider === "facebook_ads" && String(row.projectId) === projectId)
         .map(row => ({ id: row.adAccountId, name: row.adAccountName, currency: row.currency || "", timezoneName: row.timezoneName || "", accountStatus: row.accountStatus }))
         .filter(row => row.id);
       return send(res, 200, { success: true, accounts });
@@ -80,7 +80,7 @@ module.exports = async function handler(req, res) {
     if (!["today", "yesterday", "last_7d", "last_14d", "last_30d", "this_month", "last_month"].includes(datePreset)) return send(res, 400, { success: false, error: "Invalid date range." });
     const id = "meta_ads_" + projectId + "_" + accountId.replace(/^act_/, "");
     const connection = await sheetsCall({ action: "get", collection: "settings", id });
-    if (!connection || connection.provider !== "facebook_ads" || connection.wixMemberId !== member.id) {
+    if (!connection || connection.provider !== "facebook_ads") {
       return send(res, 404, { success: false, error: "This Ad Account is not connected to this project. Reconnect Meta with ads_read access." });
     }
     const token = open(connection.encryptedUserToken);
