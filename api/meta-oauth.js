@@ -229,7 +229,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === "POST" && url.searchParams.get("action") === "start") return await start(req, res);
     if (req.method === "GET" && url.searchParams.has("code") || req.method === "GET" && url.searchParams.has("error")) return await callback(req, res, url);
-    if (req.method === "GET") return send(res, 200, { application: "Vistaar CRM Meta OAuth", status: "online", callback: PRODUCTION_CALLBACK });
+    if (req.method === "GET") return send(res, 200, { application: "Vistaar CRM Meta OAuth", status: "online", callback: callbackFor(req) });
     res.setHeader("Allow", "GET, POST");
     return send(res, 405, { success: false, error: "Method not allowed." });
   } catch (error) {
