@@ -33,8 +33,8 @@ module.exports=async function(req,res){
   if(!project)return send(res,404,{success:false,error:"Configured Vistaar project was not found."});
   const events=[];
   for(const entry of body.entry||[])for(const change of entry.changes||[])if(change.field==="leadgen"&&change.value?.leadgen_id){
-   if(String(change.value.page_id||"")!==String(pageId))return send(res,403,{success:false,error:"Webhook event came from an unconfigured Meta Page."});
-   events.push(change.value);
+   if(String(entry.id||"")!==String(pageId))return send(res,403,{success:false,error:"Webhook event came from an unconfigured Meta Page."});
+   events.push({ ...change.value, pageId: String(entry.id) });
   }
   const results=[];
   for(const event of events){
@@ -54,7 +54,7 @@ module.exports=async function(req,res){
     email:f.email||"",city:f.city||"",area:f.city||"",source:"Facebook Ads",
     campaign:f.campaign_name||"",status:"New Lead",priority:"Normal",
     metaLeadId:leadId,metaFormId:String(event.form_id||leadData.form_id||""),
-    metaPageId:String(event.page_id||""),metaAdId:String(event.ad_id||leadData.ad_id||""),
+    metaPageId:String(event.pageId||""),metaAdId:String(event.ad_id||leadData.ad_id||""),
     importedAt:leadData.created_time||new Date().toISOString(),doNotContact:false
    };
    await sheetsCall({action:"upsert",collection:"contacts",id:contact._id,record:contact});
