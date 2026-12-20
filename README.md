@@ -18,7 +18,8 @@ VISTAAR is a browser-based lead and contact management CRM workspace.
 - `assets/crm-suite.js` — lead pipeline, call history, tasks, campaigns, client/project workspaces, activities, workflow rules, team access, and CRM reports.
 - `js/vistaar/sheets.js` — browser adapter for the authenticated Sheets API.
 - `api/vistaar-db.js` — Wix member verification, server-side project authorization, and Google Sheets CRUD.
-- `api/meta-leads.js` — signed Meta Lead Ads webhook ingestion.
+- `api/meta-oauth.js` — Wix-member-authorized Meta Login for Business OAuth, encrypted Page-token storage, and Page subscription setup.
+- `api/meta-leads.js` — signed, project-scoped Meta Lead Ads webhook ingestion.
 - `js/wix/auth.js` — Wix member credentials, Google/Facebook OAuth, and password recovery.
 - `assets/app.css`, `assets/auth.css` — application and authentication styles.
 - `auth/callback.html` — OAuth callback page.
@@ -72,7 +73,7 @@ Wix CMS records were not deleted or modified by the migration.
 
 The signed webhook endpoint is `/api/meta-leads`. It validates Meta's HMAC signature, retrieves the lead with the Page access token, and idempotently writes the contact and activity to the configured Vistaar project.
 
-Live activation requires Vercel environment variables for the Meta App secret, webhook verify token, Page access token with lead retrieval permission, Page ID, and destination Vistaar project ID. The Meta App must subscribe to the Page's `leadgen` webhook field.
+Vistaar connects a Facebook Page from the CRM using Meta Login for Business. The OAuth callback is `https://vistaar-crm.vercel.app/api/meta-oauth`. Connected Page access tokens are encrypted with AES-256-GCM before being stored in the private `settings` collection. The signed webhook resolves each Page to its destination project and imports leads idempotently. Required Vercel variables: `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_TOKEN_ENCRYPTION_KEY`, `META_WEBHOOK_VERIFY_TOKEN`, `VISTAAR_SHEETS_API_URL`, and `VISTAAR_SHEETS_API_SECRET`. In Meta Developer Dashboard, add `https://vistaar-crm.vercel.app/api/meta-oauth` as a Valid OAuth Redirect URI and configure the Webhooks product for the Page object with the `leadgen` field and callback `https://vistaar-crm.vercel.app/api/meta-leads`. The Meta Login for Business configuration must grant the Page and lead retrieval permissions needed by the selected assets; Page subscription requires `pages_manage_metadata`. External customer availability may require Meta App Review and Advanced Access.
 
 ## Deployment and release
 
