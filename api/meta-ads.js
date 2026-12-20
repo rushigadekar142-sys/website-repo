@@ -67,9 +67,17 @@ module.exports = async function handler(req, res) {
     const projectId = String(url.searchParams.get("projectId") || "");
     const accountId = String(url.searchParams.get("accountId") || "");
     const datePreset = String(url.searchParams.get("datePreset") || "last_30d");
+    await authorizeProject(projectId, member.email);
+    if (url.searchParams.get("action") === "accounts") {
+      const listed = await sheetsCall({ action: "list", collection: "settings", limit: 500, offset: 0 });
+      const rows = Array.isArray(listed) ? listed : Array.isArray(listed?.items) ? listed.items : Array.isArray(listed?.records) ? listed.records : [];
+      const accounts = rows.filter(row => row && row.provider === "facebook_ads" && String(row.projectId) === projectId && String(row.wixMemberId) === member.id)
+        .map(row => ({ id: row.adAccountId, name: row.adAccountName, currency: row.currency || "", timezoneName: row.timezoneName || "", accountStatus: row.accountStatus }))
+        .filter(row => row.id);
+      return send(res, 200, { success: true, accounts });
+    }
     if (!/^act_?\d+$/.test(accountId)) return send(res, 400, { success: false, error: "A valid Ad Account ID is required." });
     if (!["today", "yesterday", "last_7d", "last_14d", "last_30d", "this_month", "last_month"].includes(datePreset)) return send(res, 400, { success: false, error: "Invalid date range." });
-    await authorizeProject(projectId, member.email);
     const id = "meta_ads_" + projectId + "_" + accountId.replace(/^act_/, "");
     const connection = await sheetsCall({ action: "get", collection: "settings", id });
     if (!connection || connection.provider !== "facebook_ads" || connection.wixMemberId !== member.id) {
