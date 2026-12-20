@@ -26,7 +26,7 @@ async function sheetsCall(payload) {
   return data.data;
 }
 async function authenticate(req) {
-  const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return null;
   const response = await fetch(WIX_MEMBER_URL, { headers: { Authorization: token }, signal: AbortSignal.timeout(12000) });
   if (!response.ok) return null;
@@ -67,7 +67,7 @@ module.exports = async function handler(req, res) {
     const projectId = String(url.searchParams.get("projectId") || "");
     const accountId = String(url.searchParams.get("accountId") || "");
     const datePreset = String(url.searchParams.get("datePreset") || "last_30d");
-    if (!/^act_?\\d+$/.test(accountId)) return send(res, 400, { success: false, error: "A valid Ad Account ID is required." });
+    if (!/^act_?\d+$/.test(accountId)) return send(res, 400, { success: false, error: "A valid Ad Account ID is required." });
     if (!["today", "yesterday", "last_7d", "last_14d", "last_30d", "this_month", "last_month"].includes(datePreset)) return send(res, 400, { success: false, error: "Invalid date range." });
     await authorizeProject(projectId, member.email);
     const id = "meta_ads_" + projectId + "_" + accountId.replace(/^act_/, "");
