@@ -43,8 +43,10 @@ async function authorizeProject(projectId, email) {
     .find(value => String(value).split("::")[0].trim().toLowerCase() === normalized);
   const role = String(project?.createdBy || "").trim().toLowerCase() === normalized
     ? "owner" : (String(share || "").split("::")[1] || "viewer").toLowerCase();
-  if (!project || !["owner", "editor"].includes(role) || /paused|suspended|archived/i.test(String(project.status || ""))) {
-    const error = new Error("Owner or Editor access to this project is required.");
+  // Ads Manager is read-only: any project member may view its connected
+  // account and insights. Only the OAuth start endpoint requires editor rights.
+  if (!project || !["owner", "editor", "viewer"].includes(role) || /paused|suspended|archived/i.test(String(project.status || ""))) {
+    const error = new Error("You do not have access to this Vistaar project.");
     error.status = 403;
     throw error;
   }
