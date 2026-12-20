@@ -1,5 +1,6 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems, insertItem, patchItemFields } from "/js/vistaar/sheets.js";
+import { accessToken } from "/js/wix/client.js";
 
 const COL = { projects: "EkdantProjects", contacts: "EkdantContacts", activity: "EkdantActivity", tasks: "EkdantTasks", campaigns: "EkdantCampaigns" };
 const STAGES = ["New Lead", "Attempted", "Connected", "Interested", "Proposal Sent", "Negotiation", "Converted / Won", "Lost"];
@@ -8,7 +9,7 @@ const $ = (s, root = document) => root.querySelector(s);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateFmt = v => v ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(v)) : "—";
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all" };
+const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], loading: false, error: "", projectId: "" } };
 let mounted = false;
 
 async function allItems(collection) {
@@ -69,6 +70,7 @@ function setView(view) {
   state.view = view;
   document.querySelectorAll("[data-crm-view]").forEach(b => b.classList.toggle("crm-active", b.dataset.crmView === view));
   render();
+  if (view === "meta-ads") loadMetaAds().catch(err => { state.metaAds.error = err.message; state.metaAds.loading = false; render(); });
 }
 function head(kicker, title, description, actions) {
   return '<div class="crm-head"><div><span class="eyebrow">' + kicker + '</span><h1>' + title + '</h1><p>' + description + '</p></div><div class="crm-head-actions">' + (actions || "") + '</div></div>';
@@ -305,6 +307,79 @@ async function toggleWorkspace(id) {
   await reload(); toast("Workspace " + status.toLowerCase() + ".");
 }
 
+function money(value, currency) {
+  const amount = Number(value || 0);
+  try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR", maximumFractionDigits: 2 }).format(amount); }
+  catch (_) { return amount.toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+}
+function compact(value) { return Number(value || 0).toLocaleString("en-IN"); }
+function campaignInsight(campaign) {
+  const raw = campaign && campaign.insights && campaign.insights.data;
+  return Array.isArray(raw) && raw.length ? raw[0] : {};
+}
+function metaAdsView() {
+  const m = state.metaAds, project = state.projects.find(p => p._id === m.projectId);
+  const accounts = m.accounts || [], selected = accounts.find(a => a.id === m.accountId);
+  const campaigns = m.campaigns || [];
+  const insights = campaigns.map(campaignInsight);
+  const sum = key => insights.reduce((n, x) => n + Number(x[key] || 0), 0);
+  const currency = selected?.currency || "INR";
+  const spend = sum("spend"), impressions = sum("impressions"), reach = sum("reach"), clicks = sum("clicks");
+  const cpm = impressions ? spend / impressions * 1000 : 0;
+  const ctr = impressions ? clicks / impressions * 100 : 0;
+  const projectOptions = allowedProjects().map(p => '<option value="' + esc(p._id) + '" ' + (p._id === m.projectId ? "selected" : "") + '>' + esc(p.name || "Untitled project") + '</option>').join("");
+  const accountOptions = accounts.map(a => '<option value="' + esc(a.id) + '" ' + (a.id === m.accountId ? "selected" : "") + '>' + esc(a.name || a.id) + ' · ' + esc(a.id) + '</option>').join("");
+  const dateOptions = [["today","Today"],["yesterday","Yesterday"],["last_7d","Last 7 days"],["last_14d","Last 14 days"],["last_30d","Last 30 days"],["this_month","This month"],["last_month","Last month"]].map(x => '<option value="' + x[0] + '" ' + (m.datePreset === x[0] ? "selected" : "") + '>' + x[1] + '</option>').join("");
+  const rows = campaigns.map(c => {
+    const i = campaignInsight(c), actions = Array.isArray(i.actions) ? i.actions : [];
+    const results = actions.reduce((n, a) => n + Number(a.value || 0), 0);
+    return '<tr><td><b>' + esc(c.name || "Untitled campaign") + '</b><small>' + esc(c.id || "") + '</small></td><td>' + esc(c.objective || "—") + '</td><td><span class="status-pill">' + esc(c.effective_status || c.status || "—") + '</span></td><td>' + money(i.spend, currency) + '</td><td>' + compact(i.impressions) + '</td><td>' + compact(i.reach) + '</td><td>' + (i.cpm ? money(i.cpm, currency) : "—") + '</td><td>' + (i.ctr ? Number(i.ctr).toFixed(2) + "%" : "—") + '</td><td>' + compact(i.clicks) + '</td><td>' + (results ? compact(results) : "—") + '</td></tr>';
+  }).join("");
+  return head("META MARKETING API", "Meta Ads Manager", "Campaign delivery and performance insights from your connected Meta Ad Account.", '<button class="btn btn-secondary" data-crm-action="meta-connect">Connect / Reconnect Meta</button><button class="btn btn-primary" data-crm-action="meta-refresh" ' + (m.loading ? "disabled" : "") + '>↻ Refresh insights</button>') +
+    '<div class="crm-filter-row"><select id="meta-project-select" class="select-control">' + projectOptions + '</select><select id="meta-account-select" class="select-control" ' + (!accounts.length ? "disabled" : "") + '><option value="">Choose Ad Account</option>' + accountOptions + '</select><select id="meta-date-select" class="select-control">' + dateOptions + '</select><span class="crm-muted">' + (selected ? esc(selected.timezoneName || "") : "") + '</span></div>' +
+    (m.error ? '<div class="notice">' + esc(m.error) + '</div>' : "") +
+    (m.loading ? '<section class="panel meta-empty">Loading Meta Ads insights…</section>' :
+      !accounts.length ? '<section class="panel meta-empty"><b>No Ad Account connected to this project</b><p>Use Connect / Reconnect Meta above, sign in with the Facebook profile that has access to the Ad Account, and approve the ads_read permission.</p></section>' :
+      !selected ? '<section class="panel meta-empty">Select an Ad Account to view campaigns.</section>' :
+      '<div class="crm-stats meta-ads-stats">' +
+      '<div class="crm-stat"><span>Amount Spent</span><b>' + money(spend,currency) + '</b><small>' + esc(selected.name) + '</small></div>' +
+      '<div class="crm-stat"><span>Impressions</span><b>' + compact(impressions) + '</b><small>Ad views</small></div>' +
+      '<div class="crm-stat"><span>Reach</span><b>' + compact(reach) + '</b><small>Unique accounts reached</small></div>' +
+      '<div class="crm-stat"><span>Clicks</span><b>' + compact(clicks) + '</b><small>All clicks reported by Meta</small></div>' +
+      '<div class="crm-stat"><span>Average CPM</span><b>' + money(cpm,currency) + '</b><small>Per 1,000 impressions</small></div>' +
+      '<div class="crm-stat"><span>Overall CTR</span><b>' + ctr.toFixed(2) + '%</b><small>Clicks ÷ impressions</small></div>' +
+      '</div><section class="panel meta-ads-table-panel"><div class="panel-head"><div><div class="panel-title">Campaign performance</div><div class="panel-sub">' + campaigns.length + ' campaigns · ' + esc(m.datePreset.replace(/_/g," ")) + '</div></div></div>' +
+      (rows ? '<div class="crm-table-wrap"><table class="crm-table meta-ads-table"><thead><tr><th>Campaign</th><th>Objective</th><th>Delivery</th><th>Spend</th><th>Impressions</th><th>Reach</th><th>CPM</th><th>CTR</th><th>Clicks</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="meta-empty">No campaigns were returned for this date range.</div>') + '</section>');
+}
+async function loadMetaAds() {
+  const m = state.metaAds;
+  const readable = allowedProjects();
+  if (!readable.length) { m.error = "Create a project or ask its owner to share one with you."; m.accounts = []; m.campaigns = []; render(); return; }
+  if (!m.projectId || !readable.some(p => p._id === m.projectId)) m.projectId = (readable.find(p => p._id === state.projectId) || readable[0])._id;
+  m.loading = true; m.error = ""; render();
+  try {
+    const token = await accessToken();
+    const response = await fetch("/api/meta-ads?action=accounts&projectId=" + encodeURIComponent(m.projectId), { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || "Could not load connected Ad Accounts.");
+    m.accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    if (!m.accounts.some(a => a.id === m.accountId)) m.accountId = m.accounts[0]?.id || "";
+    if (m.accountId) await loadMetaCampaigns(token);
+    else m.campaigns = [];
+  } catch (error) { m.error = error.message || "Meta Ads could not be loaded."; }
+  finally { m.loading = false; render(); }
+}
+async function loadMetaCampaigns(existingToken) {
+  const m = state.metaAds;
+  if (!m.accountId) { m.campaigns = []; return; }
+  const token = existingToken || await accessToken();
+  const query = new URLSearchParams({ projectId: m.projectId, accountId: m.accountId, datePreset: m.datePreset });
+  const response = await fetch("/api/meta-ads?" + query.toString(), { headers: { Authorization: "Bearer " + token } });
+  const data = await response.json();
+  if (!response.ok || !data.success) throw new Error(data.error || "Meta campaigns could not be loaded.");
+  m.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
+  m.error = "";
+}
 function render() {
   const host = $("#crm-page");
   if (!host) return;
@@ -312,6 +387,7 @@ function render() {
     state.view === "workspaces" ? workspacesView() :
     state.view === "tasks" ? tasksView() :
     state.view === "campaigns" ? campaignsView() :
+    state.view === "meta-ads" ? metaAdsView() :
     state.view === "pipeline" ? pipeline() :
     state.view === "due" || state.view === "upcoming" || state.view === "overdue" ? followups(state.view) :
     state.view === "calls" ? calls() :
@@ -501,6 +577,8 @@ function click(e) {
     if (a === "detail") detailModal(b.dataset.id);
     if (a === "close") closeModal();
     if (a === "export") exportCsv();
+    if (a === "meta-refresh") loadMetaAds().catch(err => { state.metaAds.error = err.message; state.metaAds.loading = false; render(); });
+    if (a === "meta-connect") { const connect = $("#connect-meta-btn"); if (connect) connect.click(); }
   }
   const nav = e.target.closest("[data-crm-nav]");
   if (nav) setView(nav.dataset.crmNav);
@@ -523,6 +601,9 @@ async function submit(e) {
   }
 }
 function change(e) {
+  if (e.target.id === "meta-project-select") { state.metaAds.projectId = e.target.value; state.metaAds.accountId = ""; loadMetaAds(); return; }
+  if (e.target.id === "meta-account-select") { state.metaAds.accountId = e.target.value; state.metaAds.loading = true; render(); loadMetaCampaigns().then(() => { state.metaAds.loading = false; render(); }).catch(err => { state.metaAds.loading = false; state.metaAds.error = err.message; render(); }); return; }
+  if (e.target.id === "meta-date-select") { state.metaAds.datePreset = e.target.value; state.metaAds.loading = true; render(); loadMetaCampaigns().then(() => { state.metaAds.loading = false; render(); }).catch(err => { state.metaAds.loading = false; state.metaAds.error = err.message; render(); }); return; }
   if (e.target.id === "crm-project-filter") { state.projectId = e.target.value; render(); }
   if (e.target.id === "crm-stage-filter") { state.stage = e.target.value || "all"; render(); }
   if (e.target.id === "crm-source-filter") { state.sourceFilter = e.target.value || "all"; render(); }
@@ -546,7 +627,7 @@ function mount() {
     nav.querySelectorAll(":scope > .nav-item, :scope > .nav-label").forEach(el => { el.style.display = "none"; });
     const group = document.createElement("span"); group.className = "nav-label"; group.textContent = "VISTAAR CRM";
     nav.append(group);
-    [["overview", "CRM Overview"], ["workspaces", "Workspaces"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["tasks", "Tasks"], ["campaigns", "Campaigns"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
+    [["overview", "CRM Overview"], ["workspaces", "Workspaces"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["tasks", "Tasks"], ["campaigns", "Campaigns"], ["meta-ads", "Meta Ads Manager"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
       const button = document.createElement("button"); button.className = "nav-item crm-nav-item"; button.dataset.crmView = x[0]; button.textContent = x[1]; button.addEventListener("click", () => setView(x[0])); nav.append(button);
     });
   }
