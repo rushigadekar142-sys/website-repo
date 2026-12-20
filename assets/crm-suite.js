@@ -9,7 +9,7 @@ const $ = (s, root = document) => root.querySelector(s);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateFmt = v => v ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(v)) : "—";
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], loading: false, error: "", projectId: "" } };
+const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], loading: false, error: "", warning: "", projectId: "" } };
 let mounted = false;
 
 async function allItems(collection) {
@@ -337,7 +337,7 @@ function metaAdsView() {
   }).join("");
   return head("META MARKETING API", "Meta Ads Manager", "Campaign delivery and performance insights from your connected Meta Ad Account.", '<button class="btn btn-secondary" data-crm-action="meta-connect">Connect / Reconnect Meta</button><button class="btn btn-primary" data-crm-action="meta-refresh" ' + (m.loading ? "disabled" : "") + '>↻ Refresh insights</button>') +
     '<div class="crm-filter-row"><select id="meta-project-select" class="select-control">' + projectOptions + '</select><select id="meta-account-select" class="select-control" ' + (!accounts.length ? "disabled" : "") + '><option value="">Choose Ad Account</option>' + accountOptions + '</select><select id="meta-date-select" class="select-control">' + dateOptions + '</select><span class="crm-muted">' + (selected ? esc(selected.timezoneName || "") : "") + '</span></div>' +
-    (m.error ? '<div class="notice">' + esc(m.error) + '</div>' : "") +
+    (m.error ? '<div class="notice">' + esc(m.error) + '</div>' : "") + (m.warning ? '<div class="notice">' + esc(m.warning) + '</div>' : "") +
     (m.loading ? '<section class="panel meta-empty">Loading Meta Ads insights…</section>' :
       !accounts.length ? '<section class="panel meta-empty"><b>No Ad Account connected to this project</b><p>Use Connect / Reconnect Meta above, sign in with the Facebook profile that has access to the Ad Account, and approve the ads_read permission.</p></section>' :
       !selected ? '<section class="panel meta-empty">Select an Ad Account to view campaigns.</section>' :
@@ -356,7 +356,7 @@ async function loadMetaAds() {
   const readable = allowedProjects();
   if (!readable.length) { m.error = "Create a project or ask its owner to share one with you."; m.accounts = []; m.campaigns = []; render(); return; }
   if (!m.projectId || !readable.some(p => p._id === m.projectId)) m.projectId = (readable.find(p => p._id === state.projectId) || readable[0])._id;
-  m.loading = true; m.error = ""; render();
+  m.loading = true; m.error = ""; m.warning = ""; render();
   try {
     const token = await accessToken();
     const response = await fetch("/api/meta-ads?action=accounts&projectId=" + encodeURIComponent(m.projectId), { headers: { Authorization: "Bearer " + token } });
@@ -378,6 +378,7 @@ async function loadMetaCampaigns(existingToken) {
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(data.error || "Meta campaigns could not be loaded.");
   m.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
+  m.warning = Array.isArray(data.warnings) ? data.warnings.join(" ") : "";
   m.error = "";
 }
 function render() {
