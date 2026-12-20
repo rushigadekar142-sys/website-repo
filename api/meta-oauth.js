@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
 const GRAPH = process.env.META_GRAPH_API_VERSION || "v23.0";
-const CALLBACK = "https://vistaar-crm.vercel.app/api/meta-oauth/callback";
+const CALLBACK = "https://vistaar-crm.vercel.app/api/meta-oauth";
 const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my?fieldSet=FULL";
 
 function send(res, status, payload) {
