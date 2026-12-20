@@ -1,7 +1,13 @@
 const crypto = require("crypto");
 
 const GRAPH = process.env.META_GRAPH_API_VERSION || "v23.0";
-const CALLBACK = "https://vistaar-crm.vercel.app/api/meta-oauth";
+const PRODUCTION_CALLBACK = "https://vistaar-crm.vercel.app/api/meta-oauth";
+const PREVIEW_CALLBACK = "https://vistaar-git-feat-vistaar-meta-business-oauth-okay-7dcc.vercel.app/api/meta-oauth";
+const ALLOWED_CALLBACKS = new Set([PRODUCTION_CALLBACK, PREVIEW_CALLBACK]);
+function callbackFor(req) {
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  return host === new URL(PREVIEW_CALLBACK).host ? PREVIEW_CALLBACK : PRODUCTION_CALLBACK;
+}
 const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my?fieldSet=FULL";
 
 function send(res, status, payload) {
@@ -74,10 +80,11 @@ function cookieValue(req, name) {
   const match = raw.split(";").map(x => x.trim()).find(x => x.startsWith(name + "="));
   return match ? decodeURIComponent(match.slice(name.length + 1)) : "";
 }
-function redirect(res, query) {
+function redirect(res, query, callback = PRODUCTION_CALLBACK) {
   res.statusCode = 302;
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Location", "https://vistaar-crm.vercel.app/?" + new URLSearchParams(query).toString());
+  const origin = new URL(callback).origin;
+  res.setHeader("Location", origin + "/?" + new URLSearchParams(query).toString());
   res.end();
 }
 async function start(req, res) {
@@ -92,12 +99,13 @@ async function start(req, res) {
   const configId = process.env.META_LOGIN_CONFIG_ID;
   if (!appId || !configId || !process.env.META_APP_SECRET) return send(res, 503, { success: false, error: "Meta Login for Business is not configured." });
   const nonce = crypto.randomBytes(24).toString("base64url");
-  const payload = b64url(JSON.stringify({ nonce, memberId: member.id, email: member.email, projectId: String(input.projectId), issuedAt: Date.now() }));
+  const callback = callbackFor(req);
+  const payload = b64url(JSON.stringify({ nonce, memberId: member.id, email: member.email, projectId: String(input.projectId), callback, issuedAt: Date.now() }));
   const state = payload + "." + sign(payload);
   res.setHeader("Set-Cookie", "vistaar_meta_nonce=" + encodeURIComponent(nonce) + "; HttpOnly; Secure; SameSite=Lax; Path=/api/meta-oauth; Max-Age=600");
   const url = new URL("https://www.facebook.com/" + GRAPH + "/dialog/oauth");
   url.searchParams.set("client_id", appId);
-  url.searchParams.set("redirect_uri", CALLBACK);
+  url.searchParams.set("redirect_uri", callback);
   url.searchParams.set("state", state);
   url.searchParams.set("config_id", configId);
   url.searchParams.set("response_type", "code");
@@ -106,7 +114,8 @@ async function start(req, res) {
   return send(res, 200, { success: true, authorizationUrl: url.toString() });
 }
 async function callback(req, res, url) {
-  const fail = message => redirect(res, { meta_error: message });
+  let callback = PRODUCTION_CALLBACK;
+  const fail = message => redirect(res, { meta_error: message }, callback);
   const code = url.searchParams.get("code");
   const state = String(url.searchParams.get("state") || "");
   if (url.searchParams.get("error")) return fail("Meta authorization was cancelled or denied.");
@@ -117,6 +126,7 @@ async function callback(req, res, url) {
   if (receivedSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(receivedSignature, expectedSignature)) return fail("Meta sign-in state could not be verified. Try again.");
   let payload;
   try { payload = JSON.parse(Buffer.from(split[0], "base64url").toString("utf8")); } catch { return fail("Meta sign-in state is invalid."); }
+  callback = ALLOWED_CALLBACKS.has(payload.callback) ? payload.callback : PRODUCTION_CALLBACK;
   const cookieNonce = cookieValue(req, "vistaar_meta_nonce");
   res.setHeader("Set-Cookie", "vistaar_meta_nonce=; HttpOnly; Secure; SameSite=Lax; Path=/api/meta-oauth; Max-Age=0");
   if (!cookieNonce || cookieNonce !== payload.nonce || Date.now() - Number(payload.issuedAt || 0) > 10 * 60 * 1000 || !code) return fail("Meta sign-in session expired. Start again.");
@@ -126,7 +136,7 @@ async function callback(req, res, url) {
   const exchange = new URL("https://graph.facebook.com/" + GRAPH + "/oauth/access_token");
   exchange.searchParams.set("client_id", appId);
   exchange.searchParams.set("client_secret", appSecret);
-  exchange.searchParams.set("redirect_uri", CALLBACK);
+  exchange.searchParams.set("redirect_uri", callback);
   exchange.searchParams.set("code", code);
   const exchanged = await fetch(exchange, { signal: AbortSignal.timeout(20000) });
   const exchangeData = await exchanged.json();
@@ -177,14 +187,14 @@ async function callback(req, res, url) {
     stored++;
   }
   if (!stored) return fail("Meta returned Pages but no Page access tokens. Check the selected Page permissions.");
-  return redirect(res, { meta_connected: "1", meta_pages: String(stored) });
+  return redirect(res, { meta_connected: "1", meta_pages: String(stored) }, callback);
 }
 module.exports = async function handler(req, res) {
   const url = new URL(req.url || "/", "https://vistaar.local");
   try {
     if (req.method === "POST" && url.searchParams.get("action") === "start") return await start(req, res);
     if (req.method === "GET" && url.searchParams.has("code") || req.method === "GET" && url.searchParams.has("error")) return await callback(req, res, url);
-    if (req.method === "GET") return send(res, 200, { application: "Vistaar CRM Meta OAuth", status: "online", callback: CALLBACK });
+    if (req.method === "GET") return send(res, 200, { application: "Vistaar CRM Meta OAuth", status: "online", callback: PRODUCTION_CALLBACK });
     res.setHeader("Allow", "GET, POST");
     return send(res, 405, { success: false, error: "Method not allowed." });
   } catch (error) {
