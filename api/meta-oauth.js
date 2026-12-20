@@ -111,7 +111,10 @@ async function callback(req, res, url) {
   const state = String(url.searchParams.get("state") || "");
   if (url.searchParams.get("error")) return fail("Meta authorization was cancelled or denied.");
   const split = state.split(".");
-  if (split.length !== 2 || !crypto.timingSafeEqual(Buffer.from(split[1]), Buffer.from(sign(split[0])))) return fail("Meta sign-in state could not be verified. Try again.");
+  if (split.length !== 2) return fail("Meta sign-in state could not be verified. Try again.");
+  const receivedSignature = Buffer.from(split[1]);
+  const expectedSignature = Buffer.from(sign(split[0]));
+  if (receivedSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(receivedSignature, expectedSignature)) return fail("Meta sign-in state could not be verified. Try again.");
   let payload;
   try { payload = JSON.parse(Buffer.from(split[0], "base64url").toString("utf8")); } catch { return fail("Meta sign-in state is invalid."); }
   const cookieNonce = cookieValue(req, "vistaar_meta_nonce");
@@ -188,3 +191,5 @@ module.exports = async function handler(req, res) {
     return send(res, Number(error.status) || 502, { success: false, error: error.message || "Meta connection failed." });
   }
 };
+
+module.exports.config = { api: { bodyParser: false } };
