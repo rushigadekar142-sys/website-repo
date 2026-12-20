@@ -109,6 +109,7 @@ async function start(req, res) {
   url.searchParams.set("state", state);
   url.searchParams.set("config_id", configId);
   url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "ads_read,business_management");
   url.searchParams.set("override_default_response_type", "true");
   res.statusCode = 200;
   return send(res, 200, { success: true, authorizationUrl: url.toString() });
@@ -156,6 +157,37 @@ async function callback(req, res, url) {
   const pagesData = await pagesResponse.json();
   if (!pagesResponse.ok || pagesData.error) return fail(pagesData.error?.message || "Meta did not return any accessible Pages.");
   const pages = Array.isArray(pagesData.data) ? pagesData.data : [];
+  // Store the encrypted user token separately for read-only Marketing API access.
+  const adsAccountsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/adaccounts");
+  adsAccountsUrl.searchParams.set("fields", "id,name,account_status,currency,timezone_name");
+  adsAccountsUrl.searchParams.set("limit", "100");
+  adsAccountsUrl.searchParams.set("access_token", userToken);
+  const adsAccountsResponse = await fetch(adsAccountsUrl, { signal: AbortSignal.timeout(20000) });
+  const adsAccountsData = await adsAccountsResponse.json();
+  if (!adsAccountsResponse.ok || adsAccountsData.error) {
+    return fail(adsAccountsData.error?.message || "Meta could not return accessible Ad Accounts. Reconnect and grant ads_read.");
+  }
+  const adAccounts = Array.isArray(adsAccountsData.data) ? adsAccountsData.data : [];
+  for (const account of adAccounts) {
+    if (!account.id) continue;
+    const record = {
+      _id: "meta_ads_" + String(payload.projectId) + "_" + String(account.id),
+      projectId: String(payload.projectId),
+      wixMemberId: String(payload.memberId),
+      wixEmail: String(payload.email).toLowerCase(),
+      provider: "facebook_ads",
+      adAccountId: String(account.id),
+      adAccountName: String(account.name || account.id),
+      accountStatus: account.account_status,
+      currency: String(account.currency || ""),
+      timezoneName: String(account.timezone_name || ""),
+      encryptedUserToken: seal(userToken),
+      permissions: ["ads_read"],
+      connectedAt: new Date().toISOString(),
+      tokenType: "user_access_token"
+    };
+    await sheetsCall({ action: "upsert", collection: "settings", id: record._id, record });
+  }
   if (!pages.length) return fail("No Facebook Pages were shared with this login. Reconnect and select at least one Page.");
   let stored = 0;
   for (const page of pages) {
