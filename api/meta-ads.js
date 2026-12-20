@@ -84,18 +84,54 @@ module.exports = async function handler(req, res) {
       return send(res, 404, { success: false, error: "This Ad Account is not connected to this project. Reconnect Meta with ads_read access." });
     }
     const token = open(connection.encryptedUserToken);
+    const fields = "id,name,objective,status,effective_status,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time";
     const graphUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/campaigns");
-    graphUrl.searchParams.set("fields", "id,name,objective,status,effective_status,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time,insights.date_preset(" + datePreset + "){impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type}");
+    graphUrl.searchParams.set("fields", fields);
     graphUrl.searchParams.set("limit", "100");
     graphUrl.searchParams.set("access_token", token);
     const response = await fetch(graphUrl, { signal: AbortSignal.timeout(25000) });
     const data = await response.json();
-    if (!response.ok || data.error) return send(res, 502, { success: false, error: data.error?.message || "Meta Marketing API request failed." });
+    if (!response.ok || data.error) {
+      const detail = data.error?.message || "Meta Marketing API request failed.";
+      return send(res, 502, { success: false, error: detail, metaErrorCode: data.error?.code || null, metaErrorSubcode: data.error?.error_subcode || null });
+    }
+    const campaigns = Array.isArray(data.data) ? data.data : [];
+    const insightFields = "impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type";
+    const insightErrors = [];
+    let insightSuccesses = 0;
+    for (let offset = 0; offset < campaigns.length; offset += 8) {
+      const batch = campaigns.slice(offset, offset + 8);
+      await Promise.all(batch.map(async campaign => {
+        try {
+          const insightsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + encodeURIComponent(campaign.id) + "/insights");
+          insightsUrl.searchParams.set("date_preset", datePreset);
+          insightsUrl.searchParams.set("fields", insightFields);
+          insightsUrl.searchParams.set("limit", "1");
+          insightsUrl.searchParams.set("access_token", token);
+          const insightResponse = await fetch(insightsUrl, { signal: AbortSignal.timeout(20000) });
+          const insightData = await insightResponse.json();
+          if (!insightResponse.ok || insightData.error) {
+            insightErrors.push(insightData.error?.message || "Campaign insights request failed.");
+            campaign.insights = { data: [] };
+            return;
+          }
+          insightSuccesses++;
+          campaign.insights = { data: Array.isArray(insightData.data) ? insightData.data : [] };
+        } catch (error) {
+          insightErrors.push(error.message || "Campaign insights request failed.");
+          campaign.insights = { data: [] };
+        }
+      }));
+    }
+    if (campaigns.length && insightSuccesses === 0 && insightErrors.length) {
+      return send(res, 502, { success: false, error: insightErrors[0] });
+    }
     return send(res, 200, {
       success: true,
       account: { id: connection.adAccountId, name: connection.adAccountName, currency: connection.currency, timezoneName: connection.timezoneName },
       datePreset,
-      campaigns: Array.isArray(data.data) ? data.data : [],
+      campaigns,
+      warnings: insightErrors.length ? ["Some campaign insights could not be loaded: " + insightErrors[0]] : [],
       paging: data.paging ? { next: Boolean(data.paging.next) } : { next: false }
     });
   } catch (error) {
