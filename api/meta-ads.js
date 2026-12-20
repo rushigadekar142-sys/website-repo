@@ -1,0 +1,96 @@
+const crypto = require("crypto");
+const GRAPH = process.env.META_GRAPH_API_VERSION || "v23.0";
+const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my?fieldSet=FULL";
+
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+async function sheetsCall(payload) {
+  const endpoint = process.env.VISTAAR_SHEETS_API_URL;
+  const token = process.env.VISTAAR_SHEETS_API_SECRET;
+  if (!endpoint || !token) throw new Error("Google Sheets is not configured.");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ ...payload, token }),
+    redirect: "follow",
+    signal: AbortSignal.timeout(25000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error("Google Sheets returned an invalid response."); }
+  if (!response.ok || data.success !== true) throw new Error(data.error || "Google Sheets request failed.");
+  return data.data;
+}
+async function authenticate(req) {
+  const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  if (!token) return null;
+  const response = await fetch(WIX_MEMBER_URL, { headers: { Authorization: token }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) return null;
+  const data = await response.json();
+  const member = data?.member;
+  if (!member?.id || !member?.loginEmail || ["PENDING", "BLOCKED", "REJECTED"].includes(String(member.status || "").toUpperCase())) return null;
+  return { id: member.id, email: member.loginEmail };
+}
+async function authorizeProject(projectId, email) {
+  if (!projectId) throw new Error("Select a Vistaar project.");
+  const project = await sheetsCall({ action: "get", collection: "projects", id: projectId });
+  const normalized = String(email || "").trim().toLowerCase();
+  const share = (Array.isArray(project?.memberEmails) ? project.memberEmails : [])
+    .find(value => String(value).split("::")[0].trim().toLowerCase() === normalized);
+  const role = String(project?.createdBy || "").trim().toLowerCase() === normalized
+    ? "owner" : (String(share || "").split("::")[1] || "viewer").toLowerCase();
+  if (!project || !["owner", "editor"].includes(role) || /paused|suspended|archived/i.test(String(project.status || ""))) {
+    const error = new Error("Owner or Editor access to this project is required.");
+    error.status = 403;
+    throw error;
+  }
+}
+function open(value) {
+  const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("Meta token encryption is not configured.");
+  const [iv, tag, encrypted] = String(value || "").split(".");
+  if (!iv || !tag || !encrypted) throw new Error("Stored Meta Ad Account token is invalid.");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
+}
+module.exports = async function handler(req, res) {
+  try {
+    if (req.method !== "GET") { res.setHeader("Allow", "GET"); return send(res, 405, { success: false, error: "Method not allowed." }); }
+    const member = await authenticate(req);
+    if (!member) return send(res, 401, { success: false, error: "Sign in to Vistaar CRM again." });
+    const url = new URL(req.url || "/", "https://vistaar.local");
+    const projectId = String(url.searchParams.get("projectId") || "");
+    const accountId = String(url.searchParams.get("accountId") || "");
+    const datePreset = String(url.searchParams.get("datePreset") || "last_30d");
+    if (!/^act_?\\d+$/.test(accountId)) return send(res, 400, { success: false, error: "A valid Ad Account ID is required." });
+    if (!["today", "yesterday", "last_7d", "last_14d", "last_30d", "this_month", "last_month"].includes(datePreset)) return send(res, 400, { success: false, error: "Invalid date range." });
+    await authorizeProject(projectId, member.email);
+    const id = "meta_ads_" + projectId + "_" + accountId.replace(/^act_/, "");
+    const connection = await sheetsCall({ action: "get", collection: "settings", id });
+    if (!connection || connection.provider !== "facebook_ads" || connection.wixMemberId !== member.id) {
+      return send(res, 404, { success: false, error: "This Ad Account is not connected to this project. Reconnect Meta with ads_read access." });
+    }
+    const token = open(connection.encryptedUserToken);
+    const graphUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/campaigns");
+    graphUrl.searchParams.set("fields", "id,name,objective,status,effective_status,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time,insights.date_preset(" + datePreset + "){impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type}");
+    graphUrl.searchParams.set("limit", "100");
+    graphUrl.searchParams.set("access_token", token);
+    const response = await fetch(graphUrl, { signal: AbortSignal.timeout(25000) });
+    const data = await response.json();
+    if (!response.ok || data.error) return send(res, 502, { success: false, error: data.error?.message || "Meta Marketing API request failed." });
+    return send(res, 200, {
+      success: true,
+      account: { id: connection.adAccountId, name: connection.adAccountName, currency: connection.currency, timezoneName: connection.timezoneName },
+      datePreset,
+      campaigns: Array.isArray(data.data) ? data.data : [],
+      paging: data.paging ? { next: Boolean(data.paging.next) } : { next: false }
+    });
+  } catch (error) {
+    return send(res, Number(error.status) || 502, { success: false, error: error.message || "Could not load Meta campaigns." });
+  }
+};
