@@ -262,10 +262,17 @@ async function beginMetaConnection(projectId){
 function connectMeta(){
   const editable=state.projects.filter(p=>canEditProject(p._id));
   if(!editable.length){toast("You need Owner or Editor access to a project before connecting Meta.");return}
-  const selected=editable.find(p=>p._id===state.projectId);
-  if(selected){beginMetaConnection(selected._id);return}
+  // When Connect is launched inside Meta Ads Manager, bind OAuth to that
+  // screen's selected project instead of the unrelated global project filter.
+  const metaProjectSelect=document.querySelector("#meta-project-select");
+  const preferredProjectId=metaProjectSelect?metaProjectSelect.value:state.projectId;
+  if(preferredProjectId){
+    const preferred=editable.find(p=>p._id===preferredProjectId);
+    if(!preferred){toast("You need Owner or Editor access to the project selected in Meta Ads Manager.");return}
+    beginMetaConnection(preferred._id);return;
+  }
   if(editable.length===1){beginMetaConnection(editable[0]._id);return}
-  showModal("Connect Facebook & Instagram leads","META LEAD ADS",'<form id="meta-connect-form"><div class="field"><label>Choose destination project</label><select name="projectId" required>'+editable.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.name||"Untitled project")+'</option>').join("")+'</select></div><div class="notice">New leads from the selected Facebook Page will be saved in this project.</div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-action="close">Cancel</button><button type="submit" class="btn btn-primary">Continue to Meta</button></div></form>');
+  showModal("Connect Facebook & Instagram leads","META LEAD ADS",'<form id="meta-connect-form"><div class="field"><label>Choose destination project</label><select name="projectId" required>'+editable.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.name||"Untitled project")+'</option>').join("")+'</select></div><div class="notice">Meta Ad Account and Page connections will be saved to this project.</div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-action="close">Cancel</button><button type="submit" class="btn btn-primary">Continue to Meta</button></div></form>');
 }
 
 function bind(){document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>nav(b.dataset.view));$("#page-content").addEventListener("click",click);$("#page-content").addEventListener("change",change);$("#page-content").addEventListener("input",inputChange);$("#page-content").addEventListener("submit",submit);$("#modal-body").addEventListener("submit",submit);$("#modal-body").addEventListener("change",change);$("#modal-body").addEventListener("click",click);$("#quick-add").onclick=importModal;$("#export-btn").onclick=exportCsv;$("#connect-meta-btn").onclick=connectMeta;$("#modal-close").onclick=closeModal;$("#modal-backdrop").onclick=e=>{if(e.target.id==="modal-backdrop")closeModal()};$("#file-picker").onchange=e=>handleFiles(e.target.files);$("#global-search").oninput=e=>{state.page=1;state.search=e.target.value;render()};$("#logout-btn").onclick=()=>logout("/").catch(e=>toast(e.message));document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k")$("#global-search").focus();if(e.key==="Escape")closeModal()})}
