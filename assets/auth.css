@@ -356,3 +356,127 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @keyframes vistaar-brand-orbit{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(-24px,26px,0) rotate(15deg)}}
 .sidebar:before{animation:vistaar-brand-orbit 19s ease-in-out infinite alternate!important}
 @media(prefers-reduced-motion:reduce){.sidebar:before{animation:none!important}}
+
+
+/* VISTAAR STRICT TWO-COLOUR SYSTEM: WHITE + PURPLE ONLY.
+   Intentionally removes tinted whites, multicolour gradients,
+   magenta, champagne, glow, blur and coloured ambient effects. */
+:root{
+ --v-white:#ffffff;--v-purple:#4b168c;
+ --bg:#ffffff!important;--panel:#ffffff!important;--line:#4b168c!important;
+ --muted:#4b168c!important;--text:#4b168c!important;--teal:#4b168c!important;
+ --purple:#4b168c!important;--red:#4b168c!important;--amber:#4b168c!important;
+ color-scheme:light!important;
+}
+html,body,.app-shell,.main-area,.page-wrap,#crm-page,.auth-shell{
+ background:#ffffff!important;color:#4b168c!important;
+}
+body,body:before,#crm-page:before,#crm-page:after,.ambient,.ambient-a,.ambient-b{
+ background:#ffffff!important;background-image:none!important;filter:none!important;
+ opacity:1!important;box-shadow:none!important;animation:none!important;
+}
+.sidebar{
+ background:#4b168c!important;color:#ffffff!important;border:0!important;
+ box-shadow:none!important;
+}
+.sidebar:before,.sidebar:after{display:none!important;content:none!important}
+.brand-mark,.workspace-switch b,.avatar,.icon-btn{
+ background:#ffffff!important;color:#4b168c!important;box-shadow:none!important;
+}
+.brand strong,.brand small,.workspace-switch,.nav-label,.nav-item,.crm-nav-item,
+.sync-card b,.sync-card small,.user-meta b,.user-meta small,.icon-btn{
+ color:#ffffff!important;
+}
+.workspace-switch,.sync-card,.icon-btn{
+ border:1px solid #ffffff!important;background:transparent!important;
+}
+.nav-item:hover,.crm-nav-item:hover,.nav-item.active,.crm-nav-item.crm-active{
+ background:#ffffff!important;color:#4b168c!important;box-shadow:none!important;
+}
+.nav-item.active .nav-ico,.crm-nav-item.crm-active .nav-ico{color:#4b168c!important}
+.nav-ico,.nav-item .nav-ico{color:#ffffff!important}
+.dot-live,.sync-icon{background:#ffffff!important;color:#4b168c!important;box-shadow:none!important}
+.topbar{background:#ffffff!important;border-color:#4b168c!important;backdrop-filter:none!important}
+.crumb,.crumb b,.crm-head h1,.page-head h1,.crm-head p,.page-head p,
+.crm-head .eyebrow,.eyebrow,.panel-title,.panel-sub,.crm-muted,
+.crm-stat span,.crm-stat b,.crm-stat small,.analytics-kpi>span,
+.analytics-kpi>b,.analytics-kpi>small,.stat-top,.stat-value,.stat-foot,
+.crm-metric,.crm-metric b,.crm-follow-row,.crm-follow-row b,
+.activity-row p,.activity-row small,.crm-activity-item p,.crm-activity-item small,
+.crm-stage header,.crm-lead-card small,.crm-card-bottom span,
+.crm-table th,.crm-table td,th,td,.contact-sub,.crm-empty,
+.crm-empty b,.crm-empty p,.crm-modal h2,.modal-head h2,
+.crm-form-grid label,.field label,.crm-detail-grid small,
+.crm-detail-grid b,.crm-history,.auth-card h1,.auth-card label,
+.auth-sub,.auth-foot,.auth-forgot,.auth-card h1 em{
+ color:#4b168c!important;
+}
+.global-search,.top-actions .global-search,.input-control,.select-control,
+input:not([type=checkbox]):not([type=radio]),select,textarea,
+.crm-filter-row .input-control,.crm-filter-row .select-control,
+.crm-form-grid input,.crm-form-grid select,.crm-form-grid textarea,
+.field input,.field select,.field textarea,.auth-card input{
+ background:#ffffff!important;color:#4b168c!important;border:1px solid #4b168c!important;
+ box-shadow:none!important;
+}
+input::placeholder,textarea::placeholder{color:#4b168c!important;opacity:1!important}
+input:focus,select:focus,textarea:focus{border:2px solid #4b168c!important;outline:none!important}
+.btn-primary,.auth-submit,.auth-tab.active,.auth-facebook{
+ background:#4b168c!important;color:#ffffff!important;border:1px solid #4b168c!important;
+ box-shadow:none!important;
+}
+.btn-secondary,.btn-quiet,.panel-action,.crm-link,.auth-google,.auth-tab{
+ background:#ffffff!important;color:#4b168c!important;border:1px solid #4b168c!important;
+ box-shadow:none!important;
+}
+.btn-primary:hover,.auth-submit:hover,.btn-secondary:hover,.btn-quiet:hover,
+.panel-action:hover,.auth-google:hover,.auth-tab:hover{
+ background:#4b168c!important;color:#ffffff!important;transform:none!important;filter:none!important;
+}
+.crm-stat,.analytics-kpi,.stat-card,.project-card,.panel,.crm-company-card,
+.crm-table-wrap,.table-panel,.crm-stage,.crm-lead-card,.geo-card,
+.crm-modal,.modal,.auth-card,.crm-detail-grid>div,.crm-empty,
+.crm-security-note,.notice,.success-note,.crm-member-chip,.crm-team-project{
+ background:#ffffff!important;color:#4b168c!important;border:1px solid #4b168c!important;
+ border-radius:14px!important;box-shadow:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+.crm-stat:before,.analytics-kpi:after,.stat-card:after,.stat-icon:before,
+.project-card:before,.project-symbol:before{display:none!important;content:none!important}
+.crm-stat:hover,.analytics-kpi:hover,.stat-card:hover,.project-card:hover,
+.crm-lead-card:hover{transform:none!important;box-shadow:none!important;border-color:#4b168c!important}
+.stat-icon,.project-symbol,.geo-pin,.crm-member-chip,.crm-stage header span,
+.status-pill,.tag,.filter-chip,.analytics-tag,.crm-card-bottom .select-control{
+ background:#ffffff!important;color:#4b168c!important;border:1px solid #4b168c!important;
+}
+.bar-track,.pipeline-chart-track,.geo-track,.analytics-meter-track{
+ background:#ffffff!important;border:1px solid #4b168c!important;
+}
+.bar-fill,.pipeline-chart-track i,.geo-track i,.conversion-gauge{
+ background:#4b168c!important;box-shadow:none!important;
+}
+.crm-table th{background:#4b168c!important;color:#ffffff!important}
+.crm-table td,td{background:#ffffff!important;border-color:#4b168c!important}
+.crm-table tbody tr:hover,tbody tr:hover{background:#ffffff!important}
+.crm-board{scrollbar-color:#4b168c #ffffff!important}
+.crm-modal-backdrop,.modal-backdrop{
+ background:rgba(75,22,140,.55)!important;backdrop-filter:none!important;
+}
+.toast{background:#4b168c!important;color:#ffffff!important;border:1px solid #4b168c!important;box-shadow:none!important}
+.crm-security-note,.notice,.success-note{color:#4b168c!important}
+.s-interested,.s-not-interested,.s-not-picked,.s-wrong-number,
+.legend-dot.won,.legend-dot.active,.legend-dot.lost,.activity-dot{
+ background:#4b168c!important;color:#ffffff!important;box-shadow:none!important;
+}
+.conversion-gauge:before,.source-donut:before{background:#ffffff!important}
+.conversion-gauge b,.source-donut b,.conversion-legend b,.source-legend b,.metric-row strong,
+.crm-table td a,.phone-link,a{color:#4b168c!important}
+.auth-card{background:#ffffff!important;border:1px solid #4b168c!important;box-shadow:none!important}
+.auth-shell{background:#ffffff!important}
+.auth-tabs{background:#ffffff!important;border:1px solid #4b168c!important}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+ outline:2px solid #4b168c!important;outline-offset:2px!important;
+}
+::selection{background:#4b168c!important;color:#ffffff!important}
+::-webkit-scrollbar-thumb{background:#4b168c!important;border-radius:10px}
+::-webkit-scrollbar-track{background:#ffffff!important}
