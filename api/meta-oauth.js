@@ -150,6 +150,21 @@ async function callback(req, res, url) {
   const longResponse = await fetch(longUrl, { signal: AbortSignal.timeout(20000) });
   const longData = await longResponse.json();
   const userToken = longResponse.ok && longData.access_token ? longData.access_token : exchangeData.access_token;
+  // Verify the permission actually granted by Meta before requesting Ad Accounts.
+  const permissionsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/permissions");
+  permissionsUrl.searchParams.set("access_token", userToken);
+  const permissionsResponse = await fetch(permissionsUrl, { signal: AbortSignal.timeout(15000) });
+  const permissionsData = await permissionsResponse.json();
+  if (!permissionsResponse.ok || permissionsData.error) {
+    const e = permissionsData.error || {};
+    return fail("Could not verify Meta permissions (code " + (e.code || "unknown") + "): " + (e.message || "Permission check failed."));
+  }
+  const granted = Array.isArray(permissionsData.data)
+    ? permissionsData.data.filter(p => p.status === "granted").map(p => p.permission)
+    : [];
+  if (!granted.includes("ads_read")) {
+    return fail("Meta did not grant ads_read. Granted: " + (granted.join(", ") || "none") + ". In Meta Login for Business configuration, enable ads_read and grant access to the intended Ad Account, then reconnect.");
+  }
   // Ad Account access is independent of Facebook Page access. Retrieve and store it first.
   const adsAccountsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/adaccounts");
   adsAccountsUrl.searchParams.set("fields", "id,name,account_status,currency,timezone_name");
@@ -158,7 +173,17 @@ async function callback(req, res, url) {
   const adsAccountsResponse = await fetch(adsAccountsUrl, { signal: AbortSignal.timeout(20000) });
   const adsAccountsData = await adsAccountsResponse.json();
   if (!adsAccountsResponse.ok || adsAccountsData.error) {
-    return fail(adsAccountsData.error?.message || "Meta could not return accessible Ad Accounts. Reconnect and grant ads_read.");
+    const e = adsAccountsData.error || {};
+    const detail = [
+      "Meta Ad Account access failed",
+      "code " + (e.code || "unknown"),
+      e.error_subcode ? "subcode " + e.error_subcode : "",
+      e.type ? "type " + e.type : "",
+      e.message || "No error message returned",
+      "Granted permissions: " + (granted.join(", ") || "none"),
+      e.fbtrace_id ? "trace " + e.fbtrace_id : ""
+    ].filter(Boolean).join(" · ");
+    return fail(detail);
   }
   const adAccounts = Array.isArray(adsAccountsData.data) ? adsAccountsData.data : [];
   // Page access is optional for Ads Manager. It is only needed for Lead Ads/webhooks.
