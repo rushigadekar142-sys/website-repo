@@ -480,3 +480,60 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 ::selection{background:#4b168c!important;color:#ffffff!important}
 ::-webkit-scrollbar-thumb{background:#4b168c!important;border-radius:10px}
 ::-webkit-scrollbar-track{background:#ffffff!important}
+
+
+/* Contrast correction: black text on white surfaces; white text on purple surfaces. */
+:root{--text:#111111!important;--muted:#111111!important}
+html,body,.app-shell,.main-area,.page-wrap,#crm-page,.auth-shell,
+.panel,.crm-company-card,.crm-stat,.analytics-kpi,.stat-card,.project-card,
+.crm-table-wrap,.table-panel,.crm-stage,.crm-lead-card,.geo-card,
+.crm-modal,.modal,.auth-card,.crm-empty,.crm-detail-grid>div,
+.crm-security-note,.notice,.success-note,.crm-team-project,
+input:not([type=checkbox]):not([type=radio]),select,textarea,
+.global-search,.input-control,.select-control,.field input,.field select,.field textarea,
+.crm-form-grid input,.crm-form-grid select,.crm-form-grid textarea,
+.crm-table td,.crm-table th,td,th{
+ color:#111111!important;
+}
+.crm-head h1,.page-head h1,.crm-head p,.page-head p,.panel-title,.panel-sub,
+.crm-stat span,.crm-stat b,.crm-stat small,.analytics-kpi>span,.analytics-kpi>b,
+.analytics-kpi>small,.stat-top,.stat-value,.stat-foot,.crm-metric,.crm-metric b,
+.crm-follow-row,.crm-follow-row b,.activity-row p,.activity-row small,
+.crm-activity-item p,.crm-activity-item small,.crm-stage header,
+.crm-lead-card small,.crm-card-bottom span,.crm-table td,.crm-table th,
+.crm-empty,.crm-empty b,.crm-empty p,.crm-modal h2,.modal-head h2,
+.crm-form-grid label,.field label,.crm-detail-grid small,.crm-detail-grid b,
+.crm-history,.auth-card h1,.auth-card label,.auth-sub,.auth-foot,
+.auth-forgot,.auth-card h1 em,.crumb,.crumb b,.eyebrow,.crm-muted,
+.crm-table td a,.phone-link,a{
+ color:#111111!important;
+}
+/* Purple backgrounds must always carry white foregrounds. */
+.sidebar,.btn-primary,.auth-submit,.auth-tab.active,.auth-facebook,
+.toast,.crm-table th{
+ color:#ffffff!important;
+}
+.sidebar .brand strong,.sidebar .brand small,.sidebar .workspace-switch,
+.sidebar .nav-label,.sidebar .nav-item,.sidebar .crm-nav-item,
+.sidebar .sync-card b,.sidebar .sync-card small,.sidebar .user-meta b,
+.sidebar .user-meta small,.sidebar .icon-btn,.sidebar .nav-ico,
+.sidebar .nav-item .nav-ico,.sidebar .crm-nav-item .nav-ico{
+ color:#ffffff!important;
+}
+.sidebar .nav-item.active,.sidebar .crm-nav-item.crm-active,
+.sidebar .nav-item.active .nav-ico,.sidebar .crm-nav-item.crm-active .nav-ico,
+.sidebar .brand-mark,.sidebar .workspace-switch b,.sidebar .avatar{
+ color:#4b168c!important;
+}
+.btn-primary,.auth-submit,.auth-tab.active,.auth-facebook,.toast,
+.crm-table th{color:#ffffff!important}
+.btn-primary *,.auth-submit *,.auth-tab.active *,.auth-facebook *,.toast *{color:#ffffff!important}
+.btn-secondary,.btn-quiet,.panel-action,.crm-link,.auth-google,.auth-tab,
+.status-pill,.tag,.filter-chip,.analytics-tag,.crm-member-chip,
+.stat-icon,.project-symbol,.geo-pin{
+ color:#111111!important;
+}
+.btn-secondary:hover,.btn-quiet:hover,.panel-action:hover,.auth-google:hover,
+.auth-tab:hover{background:#4b168c!important;color:#ffffff!important}
+.nav-item.active,.crm-nav-item.crm-active{color:#4b168c!important}
+input::placeholder,textarea::placeholder{color:#555555!important}
