@@ -35,6 +35,16 @@ async function authenticate(req) {
   if (!member?.id || !member?.loginEmail || ["PENDING", "BLOCKED", "REJECTED"].includes(String(member.status || "").toUpperCase())) return null;
   return { id: member.id, email: member.loginEmail };
 }
+function appSecretProof(token) {
+  return crypto.createHmac("sha256", process.env.META_APP_SECRET).update(String(token)).digest("hex");
+}
+async function graphGet(url, token) {
+  url.searchParams.set("access_token", token);
+  url.searchParams.set("appsecret_proof", appSecretProof(token));
+  const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+  const data = await response.json();
+  return { response, data };
+}
 async function authorizeProject(projectId, email) {
   if (!projectId) throw new Error("Select a Vistaar project.");
   const project = await sheetsCall({ action: "get", collection: "projects", id: projectId });
@@ -71,8 +81,13 @@ module.exports = async function handler(req, res) {
     const datePreset = String(url.searchParams.get("datePreset") || "last_30d");
     await authorizeProject(projectId, member.email);
     if (url.searchParams.get("action") === "accounts") {
-      const listed = await sheetsCall({ action: "list", collection: "settings", limit: 500, offset: 0 });
-      const rows = Array.isArray(listed) ? listed : Array.isArray(listed?.items) ? listed.items : Array.isArray(listed?.records) ? listed.records : [];
+      const rows = [];
+      for (let offset = 0; offset < 10000; offset += 500) {
+        const listed = await sheetsCall({ action: "list", collection: "settings", limit: 500, offset });
+        const batch = Array.isArray(listed) ? listed : Array.isArray(listed?.items) ? listed.items : Array.isArray(listed?.records) ? listed.records : [];
+        rows.push(...batch);
+        if (batch.length < 500) break;
+      }
       const accounts = rows.filter(row => row && row.provider === "facebook_ads" && String(row.projectId) === projectId)
         .map(row => ({ id: row.adAccountId, name: row.adAccountName, currency: row.currency || "", timezoneName: row.timezoneName || "", accountStatus: row.accountStatus }))
         .filter(row => row.id);
@@ -85,19 +100,28 @@ module.exports = async function handler(req, res) {
     if (!connection || connection.provider !== "facebook_ads") {
       return send(res, 404, { success: false, error: "This Ad Account is not connected to this project. Reconnect Meta with ads_read access." });
     }
+    if (connection.tokenExpiresAt && Date.parse(connection.tokenExpiresAt) <= Date.now()) {
+      return send(res, 401, { success: false, error: "The saved Meta connection has expired. Reconnect Meta to continue reading campaign data." });
+    }
     const token = open(connection.encryptedUserToken);
     const fields = "id,name,objective,status,effective_status,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time";
-    const graphUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/campaigns");
-    graphUrl.searchParams.set("fields", fields);
-    graphUrl.searchParams.set("limit", "100");
-    graphUrl.searchParams.set("access_token", token);
-    const response = await fetch(graphUrl, { signal: AbortSignal.timeout(25000) });
-    const data = await response.json();
-    if (!response.ok || data.error) {
-      const detail = data.error?.message || "Meta Marketing API request failed.";
-      return send(res, 502, { success: false, error: detail, metaErrorCode: data.error?.code || null, metaErrorSubcode: data.error?.error_subcode || null });
+    let nextCampaignUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/campaigns");
+    nextCampaignUrl.searchParams.set("fields", fields);
+    nextCampaignUrl.searchParams.set("limit", "100");
+    const campaigns = [];
+    let campaignPages = 0;
+    let hasMoreCampaigns = false;
+    while (nextCampaignUrl && campaignPages < 5) {
+      const { response, data } = await graphGet(nextCampaignUrl, token);
+      if (!response.ok || data.error) {
+        const detail = data.error?.message || "Meta Marketing API request failed.";
+        return send(res, 502, { success: false, error: detail, metaErrorCode: data.error?.code || null, metaErrorSubcode: data.error?.error_subcode || null });
+      }
+      campaigns.push(...(Array.isArray(data.data) ? data.data : []));
+      campaignPages++;
+      nextCampaignUrl = data.paging?.next ? new URL(data.paging.next) : null;
     }
-    const campaigns = Array.isArray(data.data) ? data.data : [];
+    hasMoreCampaigns = Boolean(nextCampaignUrl);
     const insightFields = "impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type";
     const insightErrors = [];
     let insightSuccesses = 0;
@@ -109,9 +133,7 @@ module.exports = async function handler(req, res) {
           insightsUrl.searchParams.set("date_preset", datePreset);
           insightsUrl.searchParams.set("fields", insightFields);
           insightsUrl.searchParams.set("limit", "1");
-          insightsUrl.searchParams.set("access_token", token);
-          const insightResponse = await fetch(insightsUrl, { signal: AbortSignal.timeout(20000) });
-          const insightData = await insightResponse.json();
+          const { response: insightResponse, data: insightData } = await graphGet(insightsUrl, token);
           if (!insightResponse.ok || insightData.error) {
             insightErrors.push(insightData.error?.message || "Campaign insights request failed.");
             campaign.insights = { data: [] };
@@ -133,8 +155,11 @@ module.exports = async function handler(req, res) {
       account: { id: connection.adAccountId, name: connection.adAccountName, currency: connection.currency, timezoneName: connection.timezoneName },
       datePreset,
       campaigns,
-      warnings: insightErrors.length ? ["Some campaign insights could not be loaded: " + insightErrors[0]] : [],
-      paging: data.paging ? { next: Boolean(data.paging.next) } : { next: false }
+      warnings: [
+        ...(insightErrors.length ? ["Some campaign insights could not be loaded: " + insightErrors[0]] : []),
+        ...(hasMoreCampaigns ? ["Campaign list is capped at 500 rows. Narrow the account or date range if you need older campaigns."] : [])
+      ],
+      paging: { next: hasMoreCampaigns }
     });
   } catch (error) {
     return send(res, Number(error.status) || 502, { success: false, error: error.message || "Could not load Meta campaigns." });
