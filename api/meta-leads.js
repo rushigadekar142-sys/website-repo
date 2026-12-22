@@ -75,6 +75,7 @@ module.exports=async function(req,res){
       if(!leadResponse.ok||leadData.error)throw new Error(leadData.error?.message||"Meta lead retrieval failed.");
       const f=fieldMap(leadData.field_data);
       const fullName=f.full_name||[f.first_name,f.last_name].filter(Boolean).join(" ");
+      const project = await sheetsCall({action:"get",collection:"projects",id:String(connection.projectId)});
       const contact={
         _id:"meta_"+leadId+"_"+String(connection.projectId),
         projectId:String(connection.projectId),
@@ -97,6 +98,7 @@ module.exports=async function(req,res){
         importedAt:leadData.created_time||new Date().toISOString(),
         doNotContact:false
       };
+      if (project?.automationRules?.autoFollow) contact.followUpAt = new Date(Date.now() + 86400000).toISOString();
       await sheetsCall({action:"upsert",collection:"contacts",id:contact._id,record:contact});
       const activity={_id:"meta_activity_"+leadId+"_"+String(connection.projectId),projectId:String(connection.projectId),contactId:contact._id,activityType:"Lead created",actorName:"Meta Lead Ads",happenedAt:new Date().toISOString(),remark:"Imported automatically from "+String(connection.pageName||"Facebook Page")+"."};
       await sheetsCall({action:"upsert",collection:"activities",id:activity._id,record:activity});
