@@ -22,6 +22,9 @@ function b64url(value) {
 function sign(value) {
   return crypto.createHmac("sha256", process.env.META_APP_SECRET).update(value).digest("base64url");
 }
+function appSecretProof(token) {
+  return crypto.createHmac("sha256", process.env.META_APP_SECRET).update(String(token)).digest("hex");
+}
 function seal(value) {
   const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
   if (key.length !== 32) throw new Error("Meta token encryption is not configured.");
@@ -153,6 +156,7 @@ async function callback(req, res, url) {
   // Verify the permission actually granted by Meta before requesting Ad Accounts.
   const permissionsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/permissions");
   permissionsUrl.searchParams.set("access_token", userToken);
+  permissionsUrl.searchParams.set("appsecret_proof", appSecretProof(userToken));
   const permissionsResponse = await fetch(permissionsUrl, { signal: AbortSignal.timeout(15000) });
   const permissionsData = await permissionsResponse.json();
   if (!permissionsResponse.ok || permissionsData.error) {
@@ -170,6 +174,7 @@ async function callback(req, res, url) {
   adsAccountsUrl.searchParams.set("fields", "id,name,account_status,currency,timezone_name");
   adsAccountsUrl.searchParams.set("limit", "100");
   adsAccountsUrl.searchParams.set("access_token", userToken);
+  adsAccountsUrl.searchParams.set("appsecret_proof", appSecretProof(userToken));
   const adsAccountsResponse = await fetch(adsAccountsUrl, { signal: AbortSignal.timeout(20000) });
   const adsAccountsData = await adsAccountsResponse.json();
   if (!adsAccountsResponse.ok || adsAccountsData.error) {
@@ -192,6 +197,7 @@ async function callback(req, res, url) {
     const pagesUrl = new URL("https://graph.facebook.com/" + GRAPH + "/me/accounts");
     pagesUrl.searchParams.set("fields", "id,name,access_token,tasks");
     pagesUrl.searchParams.set("access_token", userToken);
+    pagesUrl.searchParams.set("appsecret_proof", appSecretProof(userToken));
     const pagesResponse = await fetch(pagesUrl, { signal: AbortSignal.timeout(20000) });
     const pagesData = await pagesResponse.json();
     if (pagesResponse.ok && !pagesData.error && Array.isArray(pagesData.data)) pages = pagesData.data;
@@ -211,7 +217,11 @@ async function callback(req, res, url) {
       currency: String(account.currency || ""),
       timezoneName: String(account.timezone_name || ""),
       encryptedUserToken: seal(userToken),
-      permissions: ["ads_read"],
+      permissions: granted,
+      tokenIssuedAt: new Date().toISOString(),
+      tokenExpiresInSeconds: Number(longData.expires_in || exchangeData.expires_in || 0),
+      tokenExpiresAt: (Number(longData.expires_in || exchangeData.expires_in || 0) > 0)
+        ? new Date(Date.now() + Number(longData.expires_in || exchangeData.expires_in) * 1000).toISOString() : "",
       connectedAt: new Date().toISOString(),
       tokenType: "user_access_token"
     };
@@ -225,6 +235,7 @@ async function callback(req, res, url) {
       const subUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + encodeURIComponent(page.id) + "/subscribed_apps");
       subUrl.searchParams.set("subscribed_fields", "leadgen");
       subUrl.searchParams.set("access_token", page.access_token);
+      subUrl.searchParams.set("appsecret_proof", appSecretProof(page.access_token));
       const sub = await fetch(subUrl, { method: "POST", signal: AbortSignal.timeout(15000) });
       const subData = await sub.json();
       webhookSubscribed = sub.ok && subData.success === true;
@@ -240,6 +251,8 @@ async function callback(req, res, url) {
       pageTasks: Array.isArray(page.tasks) ? page.tasks : [],
       encryptedPageToken: seal(page.access_token),
       webhookSubscribed,
+      grantedPermissions: granted,
+      leadRetrievalGranted: granted.includes("leads_retrieval"),
       connectedAt: new Date().toISOString(),
       tokenType: "page_access_token"
     };
