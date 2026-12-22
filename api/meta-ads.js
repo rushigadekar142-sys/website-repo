@@ -122,32 +122,34 @@ module.exports = async function handler(req, res) {
       nextCampaignUrl = data.paging?.next ? new URL(data.paging.next) : null;
     }
     hasMoreCampaigns = Boolean(nextCampaignUrl);
-    const insightFields = "impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type";
+    const insightFields = "campaign_id,campaign_name,impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type";
     const insightErrors = [];
-    let insightSuccesses = 0;
-    for (let offset = 0; offset < campaigns.length; offset += 8) {
-      const batch = campaigns.slice(offset, offset + 8);
-      await Promise.all(batch.map(async campaign => {
-        try {
-          const insightsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + encodeURIComponent(campaign.id) + "/insights");
-          insightsUrl.searchParams.set("date_preset", datePreset);
-          insightsUrl.searchParams.set("fields", insightFields);
-          insightsUrl.searchParams.set("limit", "1");
-          const { response: insightResponse, data: insightData } = await graphGet(insightsUrl, token);
-          if (!insightResponse.ok || insightData.error) {
-            insightErrors.push(insightData.error?.message || "Campaign insights request failed.");
-            campaign.insights = { data: [] };
-            return;
-          }
-          insightSuccesses++;
-          campaign.insights = { data: Array.isArray(insightData.data) ? insightData.data : [] };
-        } catch (error) {
-          insightErrors.push(error.message || "Campaign insights request failed.");
-          campaign.insights = { data: [] };
-        }
-      }));
+    const insightsByCampaign = new Map();
+    let nextInsightsUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/insights");
+    nextInsightsUrl.searchParams.set("level", "campaign");
+    nextInsightsUrl.searchParams.set("date_preset", datePreset);
+    nextInsightsUrl.searchParams.set("fields", insightFields);
+    nextInsightsUrl.searchParams.set("limit", "500");
+    let insightPages = 0;
+    let hasMoreInsights = false;
+    while (nextInsightsUrl && insightPages < 5) {
+      const { response: insightResponse, data: insightData } = await graphGet(nextInsightsUrl, token);
+      if (!insightResponse.ok || insightData.error) {
+        insightErrors.push(insightData.error?.message || "Campaign insights request failed.");
+        break;
+      }
+      for (const insight of Array.isArray(insightData.data) ? insightData.data : []) {
+        if (insight.campaign_id) insightsByCampaign.set(String(insight.campaign_id), insight);
+      }
+      insightPages++;
+      nextInsightsUrl = insightData.paging?.next ? new URL(insightData.paging.next) : null;
     }
-    if (campaigns.length && insightSuccesses === 0 && insightErrors.length) {
+    hasMoreInsights = Boolean(nextInsightsUrl);
+    for (const campaign of campaigns) {
+      const insight = insightsByCampaign.get(String(campaign.id));
+      campaign.insights = { data: insight ? [insight] : [] };
+    }
+    if (campaigns.length && insightErrors.length && insightsByCampaign.size === 0) {
       return send(res, 502, { success: false, error: insightErrors[0] });
     }
     return send(res, 200, {
@@ -156,8 +158,9 @@ module.exports = async function handler(req, res) {
       datePreset,
       campaigns,
       warnings: [
-        ...(insightErrors.length ? ["Some campaign insights could not be loaded: " + insightErrors[0]] : []),
-        ...(hasMoreCampaigns ? ["Campaign list is capped at 500 rows. Narrow the account or date range if you need older campaigns."] : [])
+        ...(insightErrors.length ? ["Campaign insights could not be fully loaded: " + insightErrors[0]] : []),
+        ...(hasMoreInsights ? ["Campaign insights are capped at 2,500 rows for this request."] : []),
+        ...(hasMoreCampaigns ? ["Campaign list is capped at 500 rows for this request."] : [])
       ],
       paging: { next: hasMoreCampaigns }
     });
