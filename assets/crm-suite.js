@@ -9,7 +9,7 @@ const $ = (s, root = document) => root.querySelector(s);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateFmt = v => v ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(v)) : "—";
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], loading: false, error: "", warning: "", projectId: "" } };
+const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], summary: null, loading: false, error: "", warning: "", projectId: "" } };
 let mounted = false;
 
 async function allItems(collection) {
@@ -324,9 +324,14 @@ function metaAdsView() {
   const insights = campaigns.map(campaignInsight);
   const sum = key => insights.reduce((n, x) => n + Number(x[key] || 0), 0);
   const currency = selected?.currency || "INR";
-  const spend = sum("spend"), impressions = sum("impressions"), reach = sum("reach"), clicks = sum("clicks");
-  const cpm = impressions ? spend / impressions * 1000 : 0;
-  const ctr = impressions ? clicks / impressions * 100 : 0;
+  const aggregate = m.summary || {};
+  const spend = Number(aggregate.spend ?? sum("spend"));
+  const impressions = Number(aggregate.impressions ?? sum("impressions"));
+  // Account-level reach is deduplicated by Meta. Summing campaign reach double-counts people.
+  const reach = Number(aggregate.reach ?? 0);
+  const clicks = Number(aggregate.clicks ?? sum("clicks"));
+  const cpm = Number(aggregate.cpm ?? (impressions ? spend / impressions * 1000 : 0));
+  const ctr = Number(aggregate.ctr ?? (impressions ? clicks / impressions * 100 : 0));
   const projectOptions = allowedProjects().map(p => '<option value="' + esc(p._id) + '" ' + (p._id === m.projectId ? "selected" : "") + '>' + esc(p.name || "Untitled project") + '</option>').join("");
   const accountOptions = accounts.map(a => '<option value="' + esc(a.id) + '" ' + (a.id === m.accountId ? "selected" : "") + '>' + esc(a.name || a.id) + ' · ' + esc(a.id) + '</option>').join("");
   const dateOptions = [["today","Today"],["yesterday","Yesterday"],["last_7d","Last 7 days"],["last_14d","Last 14 days"],["last_30d","Last 30 days"],["this_month","This month"],["last_month","Last month"]].map(x => '<option value="' + x[0] + '" ' + (m.datePreset === x[0] ? "selected" : "") + '>' + x[1] + '</option>').join("");
@@ -378,6 +383,7 @@ async function loadMetaCampaigns(existingToken) {
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(data.error || "Meta campaigns could not be loaded.");
   m.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
+  m.summary = data.summary && typeof data.summary === "object" ? data.summary : null;
   m.warning = Array.isArray(data.warnings) ? data.warnings.join(" ") : "";
   m.error = "";
 }
