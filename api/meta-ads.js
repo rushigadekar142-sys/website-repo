@@ -152,10 +152,23 @@ module.exports = async function handler(req, res) {
     if (campaigns.length && insightErrors.length && insightsByCampaign.size === 0) {
       return send(res, 502, { success: false, error: insightErrors[0] });
     }
+    let summary = null;
+    try {
+      const summaryUrl = new URL("https://graph.facebook.com/" + GRAPH + "/" + accountId + "/insights");
+      summaryUrl.searchParams.set("date_preset", datePreset);
+      summaryUrl.searchParams.set("fields", "impressions,reach,frequency,spend,cpm,cpc,ctr,clicks,inline_link_clicks,actions,cost_per_action_type");
+      summaryUrl.searchParams.set("limit", "1");
+      const { response: summaryResponse, data: summaryData } = await graphGet(summaryUrl, token);
+      if (summaryResponse.ok && !summaryData.error && Array.isArray(summaryData.data)) summary = summaryData.data[0] || null;
+      else if (summaryData.error?.message) insightErrors.push(summaryData.error.message);
+    } catch (error) {
+      insightErrors.push(error.message || "Account summary insights request failed.");
+    }
     return send(res, 200, {
       success: true,
       account: { id: connection.adAccountId, name: connection.adAccountName, currency: connection.currency, timezoneName: connection.timezoneName },
       datePreset,
+      summary,
       campaigns,
       warnings: [
         ...(insightErrors.length ? ["Campaign insights could not be fully loaded: " + insightErrors[0]] : []),
