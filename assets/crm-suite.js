@@ -558,8 +558,12 @@ async function moveStage(id, next) {
   if (!c || !next) return;
   if (!["owner", "editor"].includes(role(state.projects.find(p => p._id === c.projectId)))) { toast("You do not have edit access."); return; }
   const at = new Date(), history = (c.statusHistory || []).concat([{ from: c.status, to: next, at: at.toISOString(), by: state.member.loginEmail || "" }]);
+  const project = state.projects.find(p => p._id === c.projectId), rules = project?.automationRules || {};
   await patchItemFields(COL.contacts, id, { status: next, statusChangedAt: at, statusHistory: history });
-  await insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Status change", oldStatus: c.status || "New Lead", newStatus: next, actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at });
+  const activityWrites = [];
+  if (rules.stageLog) activityWrites.push(insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Status change", oldStatus: c.status || "New Lead", newStatus: next, actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at }));
+  if (next === "Converted / Won" && rules.wonLog) activityWrites.push(insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Deal won", newStatus: next, dealValue: Number(c.dealValue || 0), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at, remark: "Won-deal automation recorded this conversion." }));
+  if (activityWrites.length) await Promise.all(activityWrites);
   await reload(); toast("Lead moved to " + next);
 }
 function exportCsv() {
