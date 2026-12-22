@@ -69,6 +69,7 @@ module.exports=async function(req,res){
       const pageToken=openToken(connection.encryptedPageToken);
       const graphUrl=new URL("https://graph.facebook.com/"+String(process.env.META_GRAPH_API_VERSION||"v23.0")+"/"+encodeURIComponent(leadId));
       graphUrl.searchParams.set("access_token",pageToken);
+      graphUrl.searchParams.set("appsecret_proof",crypto.createHmac("sha256",appSecret).update(String(pageToken)).digest("hex"));
       const leadResponse=await fetch(graphUrl,{signal:AbortSignal.timeout(20000)});
       const leadData=await leadResponse.json();
       if(!leadResponse.ok||leadData.error)throw new Error(leadData.error?.message||"Meta lead retrieval failed.");
