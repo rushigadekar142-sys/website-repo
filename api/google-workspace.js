@@ -22,7 +22,7 @@ async function getToken(projectId,provider,email){
 }
 async function gfetch(url,token,method,body,headers){
  const opts={method:method||"GET",headers:Object.assign({Authorization:"Bearer "+token},headers||{}),signal:AbortSignal.timeout(30000)};
- if(body!==undefined){if(body instanceof FormData)opts.body=body;else{opts.body=JSON.stringify(body);opts.headers["Content-Type"]="application/json";}}
+ if(body!==undefined){if(Buffer.isBuffer(body)||body instanceof FormData)opts.body=body;else{opts.body=JSON.stringify(body);opts.headers["Content-Type"]="application/json";}}
  const r=await fetch(url,opts),txt=await r.text();let j;try{j=txt?JSON.parse(txt):{success:true}}catch(e){j={raw:txt.slice(0,1000)}}
  if(!r.ok)throw Object.assign(new Error(j.error&&j.error.message||j.error_description||j.message||("Google API error "+r.status)),{status:502});
  return j;
@@ -38,7 +38,7 @@ module.exports=async function(req,res){
   if(provider==="drive"){
    if(operation==="list")data=await gfetch("https://www.googleapis.com/drive/v3/files?pageSize=100&orderBy=modifiedTime%20desc&fields=files(id,name,mimeType,webViewLink,modifiedTime,parents),nextPageToken",token);
    else if(operation==="createFolder")data=await gfetch("https://www.googleapis.com/drive/v3/files",token,"POST",{name:String(x.name||"SocialSense Client Files"),mimeType:"application/vnd.google-apps.folder",parents:x.parentId?[x.parentId]:undefined});
-   else if(operation==="upload"){if(!x.name||!x.base64)throw new Error("File name and base64 content are required.");const bytes=Buffer.from(String(x.base64).replace(/^data:[^,]+,/,""),"base64");if(bytes.length>5*1024*1024)throw new Error("Drive upload is limited to 5 MB per request.");const boundary="ss_"+crypto.randomBytes(12).toString("hex"),meta=JSON.stringify({name:String(x.name),parents:x.parentId?[x.parentId]:undefined});const body=Buffer.concat([Buffer.from("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: "+String(x.mimeType||"application/octet-stream")+"\r\nContent-Transfer-Encoding: base64\r\n\r\n"+bytes.toString("base64")+"\r\n--"+boundary+"--")]);data=await gfetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink",token,"POST",body,{"Content-Type":"multipart/related; boundary="+boundary});}
+   else if(operation==="upload"){if(!x.name||!x.base64)throw new Error("File name and base64 content are required.");const bytes=Buffer.from(String(x.base64).replace(/^data:[^,]+,/,""),"base64");if(bytes.length>5*1024*1024)throw new Error("Drive upload is limited to 5 MB per request.");const boundary="ss_"+crypto.randomBytes(12).toString("hex"),meta=JSON.stringify({name:String(x.name),parents:x.parentId?[x.parentId]:undefined});const body=Buffer.concat([Buffer.from("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: "+String(x.mimeType||"application/octet-stream")+"\r\n\r\n"),bytes,Buffer.from("\r\n--"+boundary+"--")]);data=await gfetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink",token,"POST",body,{"Content-Type":"multipart/related; boundary="+boundary});}
    else throw new Error("Unsupported Drive operation.");
   }else if(provider==="sheets"){
    const id=encodeURIComponent(String(x.spreadsheetId||""));if(!id)throw new Error("Spreadsheet ID is required.");
