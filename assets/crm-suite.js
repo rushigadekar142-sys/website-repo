@@ -31,7 +31,8 @@ function baseRole(p) {
 }
 function role(p) {
   if (/paused|suspended|archived/i.test(String(p?.status || ""))) return "none";
-  return baseRole(p);
+  const r=baseRole(p);
+  return ["manager","employee","client-admin","client-staff","super-admin"].includes(r)?"editor":r;
 }
 function allowedProjects() { return state.projects.filter(p => role(p) !== "none"); }
 function leads() {
@@ -222,7 +223,7 @@ function activitiesView(){
  rows.map(a=>{const c=state.contacts.find(x=>x.id===a.contactId);return '<article class="crm-activity-item"><div><b>'+esc(a.activityType||"Activity")+' · '+esc(c?(c.businessName||c.contactPerson):"Workspace")+'</b><p>'+esc(a.remark||a.nextAction||a.callOutcome||a.newStatus||"Activity recorded")+'</p><small>'+dateFmt(a.happenedAt)+' · '+esc(a.actorName||a.actorEmail||"Team member")+'</small></div></article>'}).join("")+'</section>';
 }
 function teamView(){
- return head("TEAM & PERMISSIONS","Team access","Review project members and manage Viewer or Editor access.",'')+'<section class="panel">'+allowedProjects().map(p=>'<article class="crm-team-project"><div><b>'+esc(p.name)+'</b><small>'+esc(role(p))+'</small></div><div>'+(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return '<span class="crm-member-chip">'+esc(a[0])+' · '+esc(a[1]||"viewer")+'</span>'}).join("")+'</div>'+(role(p)==="owner"?'<button class="btn btn-secondary" data-crm-action="manage-access" data-id="'+p._id+'">Manage access</button>':'')+'</article>').join("")+'<div class="crm-security-note"><b>Project access is enforced</b><p>Every CRM API request is authenticated against the Wix member session. The server checks project membership before returning records; Editors and Owners can update records, while only Owners can change project sharing.</p></div></section>';
+ return head("TEAM & PERMISSIONS","Team access","Assign Super Admin, Manager, Employee, Client Admin, Client Staff, Editor or Viewer access for this workspace.",'')+'<section class="panel">'+allowedProjects().map(p=>'<article class="crm-team-project"><div><b>'+esc(p.name)+'</b><small>'+esc(role(p))+'</small></div><div>'+(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return '<span class="crm-member-chip">'+esc(a[0])+' · '+esc(a[1]||"viewer")+'</span>'}).join("")+'</div>'+(role(p)==="owner"?'<button class="btn btn-secondary" data-crm-action="manage-access" data-id="'+p._id+'">Manage access</button>':'')+'</article>').join("")+'<div class="crm-security-note"><b>Project access is enforced</b><p>Every CRM API request is authenticated against the Wix member session. The server checks project membership before returning records; Editors and Owners can update records, while only Owners can change project sharing.</p></div></section>';
 }
 function automationView(){
  const rules=[["autoFollow","Default follow-up for new leads","New lead → next-day follow-up"],["stageLog","Pipeline stage history","Stage changed → activity timeline entry"],["wonLog","Won-deal reporting","Converted / Won → preserve deal value"]];
@@ -248,7 +249,7 @@ async function saveAutomationRule(k,v){
 function manageAccess(id){
  const p=state.projects.find(x=>x._id===id);if(!p||role(p)!=="owner")return;
  const members=(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return {email:a[0],role:a[1]||"viewer"}});
- openModal("Manage project access",'<form id="crm-access-form" data-id="'+id+'"><div class="field"><label>Team member email</label><input name="email" type="email" required></div><div class="field"><label>Role</label><select name="accessRole"><option value="viewer">Viewer</option><option value="editor">Editor</option></select></div><div>'+members.map(x=>'<span class="crm-member-chip">'+esc(x.email)+' · '+esc(x.role)+'</span>').join("")+'</div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save access</button></div></form>');
+ openModal("Manage project access",'<form id="crm-access-form" data-id="'+id+'"><div class="field"><label>Team member email</label><input name="email" type="email" required></div><div class="field"><label>Role</label><select name="accessRole"><option value="super-admin">Super Admin</option><option value="manager">Manager</option><option value="employee">Employee</option><option value="client-admin">Client Admin</option><option value="client-staff">Client Staff</option><option value="editor">Editor</option><option value="viewer">Viewer</option></select></div><div>'+members.map(x=>'<span class="crm-member-chip">'+esc(x.email)+' · '+esc(x.role)+'</span>').join("")+'</div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save access</button></div></form>');
 }
 async function saveAccess(form){
  const p=state.projects.find(x=>x._id===form.dataset.id);if(!p||role(p)!=="owner")throw Error("Only the owner can change access.");
