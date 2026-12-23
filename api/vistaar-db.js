@@ -73,7 +73,7 @@ function roleFor(project, email) {
   const entry = shares.find(value => String(value).split("::")[0].trim().toLowerCase() === normalized);
   return entry ? (String(entry).split("::")[1] || "viewer").toLowerCase() : "none";
 }
-async function authorizeProject(projectId, email, edit = false) {
+async function authorizeProject(projectId, email, edit = false, collection = "", deleting = false) {
   if (!projectId) {
     const error = new Error("A project is required for this CRM record.");
     error.status = 400;
@@ -86,8 +86,11 @@ async function authorizeProject(projectId, email, edit = false) {
     error.status = 403;
     throw error;
   }
-  if (edit && !["owner","editor"].includes(role)) {
-    const error = new Error("Editor access is required for this action.");
+  const privileged = ["owner","editor","manager","client-admin","super-admin"].includes(role);
+  const employeeAccess = role === "employee" && ["contacts","activities","followups","tasks","campaigns"].includes(collection) && !deleting;
+  const clientStaffAccess = role === "client-staff" && ["contacts","activities","followups"].includes(collection) && !deleting;
+  if (edit && !privileged && !employeeAccess && !clientStaffAccess) {
+    const error = new Error("Your workspace role does not permit this change.");
     error.status = 403;
     throw error;
   }
@@ -171,7 +174,7 @@ module.exports = async function handler(req, res) {
         if (role === "none") return send(res, 403, { success: false, error: "You do not have access to this project." });
         if (action === "delete" && role !== "owner") return send(res, 403, { success: false, error: "Only the project owner can delete a project." });
       } else {
-        await authorizeProject(record.projectId, member.email, action === "delete");
+        await authorizeProject(record.projectId, member.email, action === "delete", collection, action === "delete");
       }
       if (action === "get") return send(res, 200, { success: true, data: record });
       const result = await sheetsCall({ action: "delete", collection, id });
@@ -196,7 +199,7 @@ module.exports = async function handler(req, res) {
         if (existing && String(existing.projectId || "") !== String(record.projectId || "")) {
           return send(res, 403, { success: false, error: "A CRM record cannot be moved between projects." });
         }
-        await authorizeProject(existing?.projectId || record.projectId, member.email, true);
+        await authorizeProject(existing?.projectId || record.projectId, member.email, true, collection, false);
       }
       const stableId = recordId || record._id || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "vs_" + Date.now() + "_" + Math.random().toString(36).slice(2));
       record._id = stableId;
