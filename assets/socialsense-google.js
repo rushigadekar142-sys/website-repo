@@ -1,0 +1,32 @@
+import { subscribeMember,getMemberState } from "/js/wix/member-store.js";
+import { queryItems } from "/js/vistaar/sheets.js";
+import { accessToken } from "/js/wix/client.js";
+const providers=[["drive","Google Drive","Store client assets, contracts and reports."],["sheets","Google Sheets","Connect spreadsheet workflows."],["calendar","Google Calendar","Appointments and reminders."],["gmail","Gmail","Authorized email communication."],["docs","Google Docs","Create proposals and reports."],["forms","Google Forms","Feedback and enquiry forms."],["business","Google Business Profile","Eligible location and review data."],["youtube","YouTube","Channel and video analytics."]];
+const s={member:null,projects:[],projectId:"",connected:[],busy:false,error:""};
+const $=x=>document.querySelector(x);
+const esc=x=>String(x||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function role(p){const e=String(s.member&&s.member.loginEmail||"").toLowerCase();if(!p||!e)return"none";if(String(p.createdBy||"").toLowerCase()===e)return"owner";const m=(p.memberEmails||[]).find(x=>String(x).split("::")[0].trim().toLowerCase()===e);return m?String(m).split("::")[1]||"viewer":"none";}
+async function request(action,provider){const token=await accessToken(),r=await fetch("/api/google-oauth",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action,provider:provider||"drive",projectId:s.projectId})});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.error||"Google integration request failed.");return j;}
+function render(){
+ const host=$("#socialsense-google");if(!host)return;
+ const p=s.projects.find(x=>x._id===s.projectId);
+ host.innerHTML='<section class="sg-head"><div><span>INTEGRATIONS CENTRE</span><h1>Google Workspace</h1><p>Connect approved Google services to this client workspace using OAuth 2.0.</p></div><select id="sg-project">'+s.projects.map(x=>'<option value="'+esc(x._id)+'" '+(x._id===s.projectId?"selected":"")+'>'+esc(x.name||"Workspace")+'</option>').join("")+'</select></section>'+
+ (s.error?'<div class="sg-error">'+esc(s.error)+'</div>':'')+
+ '<section class="sg-note"><b>Secure connection model</b><p>OAuth tokens are encrypted and stored server-side. The browser never receives refresh tokens. Google API quotas, consent-screen verification and required scopes still apply.</p></section>'+
+ '<div class="sg-grid">'+providers.map(x=>{const c=s.connected.find(y=>y.provider===x[0]);return '<article class="sg-card"><div><span class="sg-dot '+(c?"on":"")+'"></span><b>'+x[1]+'</b></div><p>'+x[2]+'</p><small>'+(c?"Connected to "+esc(c.accountEmail):"Not connected")+'</small><button class="sg-btn" data-sg="'+(c?"disconnect":"connect")+'" data-provider="'+x[0]+'">'+(c?"Disconnect":"Connect account")+'</button></article>';}).join("")+'</div>'+
+ '<small class="sg-footer">Selected workspace: '+esc(p?p.name:"None")+' · Only workspace owners and editors can manage integrations.</small>';
+}
+async function refresh(){s.busy=true;s.error="";render();try{if(!s.projectId){s.connected=[];}else{const j=await request("status","drive");s.connected=Array.isArray(j.data)?j.data:[];}}catch(e){s.error=e.message;}finally{s.busy=false;render();}}
+function mount(){
+ const nav=document.querySelector(".main-nav"),wrap=document.querySelector(".page-wrap");if(!nav||!wrap||$("#socialsense-google"))return;
+ const b=document.createElement("button");b.className="nav-item";b.textContent="Google Integrations";b.addEventListener("click",()=>{["crm-page","socialsense-ops","socialsense-tools","socialsense-dashboard","socialsense-ai"].forEach(id=>{const el=$("#"+id);if(el)el.style.display="none";});$("#socialsense-google").style.display="block";refresh();});nav.appendChild(b);
+ const host=document.createElement("div");host.id="socialsense-google";host.style.display="none";wrap.appendChild(host);
+ const style=document.createElement("style");style.textContent=".sg-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:12px 0 20px}.sg-head span{font-size:10px;letter-spacing:.14em;color:#8655ae;font-weight:800}.sg-head h1{font-size:28px;margin:6px 0}.sg-head p{color:var(--muted,#777)}.sg-head select{padding:11px;border:1px solid var(--line,#ddd);border-radius:9px}.sg-note{padding:16px;border:1px solid var(--line,#e5e1e9);border-radius:12px;margin-bottom:16px;background:var(--surface,#fff)}.sg-note p{font-size:13px;color:var(--muted,#777);margin-bottom:0}.sg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sg-card{padding:17px;border:1px solid var(--line,#e8e4ec);border-radius:13px;background:var(--surface,#fff);display:flex;flex-direction:column;gap:10px}.sg-card>div{display:flex;align-items:center;gap:9px}.sg-card p{font-size:13px;color:var(--muted,#777);min-height:38px}.sg-card small{color:var(--muted,#777);margin-top:auto}.sg-dot{width:8px;height:8px;border-radius:50%;background:#aaa}.sg-dot.on{background:#259b65}.sg-btn{padding:10px 12px;border:0;border-radius:8px;background:#342044;color:#fff;cursor:pointer}.sg-footer{display:block;margin-top:18px;color:var(--muted,#777)}.sg-error{padding:12px;color:#a33;border:1px solid #e5baba;border-radius:10px;margin-bottom:12px}@media(max-width:760px){.sg-grid{grid-template-columns:1fr}.sg-head{align-items:stretch;flex-direction:column}}";
+ document.head.appendChild(style);
+ host.addEventListener("click",async e=>{const b=e.target.closest("[data-sg]");if(!b)return;const provider=b.dataset.provider;try{if(b.dataset.sg==="connect"){const j=await request("start",provider);window.location.href=j.authUrl;}else{await request("disconnect",provider);await refresh();}}catch(err){s.error=err.message;render();}});
+ host.addEventListener("change",e=>{if(e.target.id==="sg-project"){s.projectId=e.target.value;refresh();}});
+ document.addEventListener("click",e=>{if(e.target.closest("[data-crm-view]")){host.style.display="none";$("#crm-page").style.display="block";}});
+}
+async function onMember(v){if(!v||v.loading||!v.loggedIn||!v.member)return;s.member=v.member;mount();if(!s.projects.length){try{const p=await queryItems("projects",{limit:200,skip:0});s.projects=(p.items||[]).filter(x=>role(x)!=="none");s.projectId=s.projects[0]?._id||"";}catch(e){s.error=e.message;}}}
+function start(){subscribeMember(onMember);const v=getMemberState();if(!v.loading)onMember(v);}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();

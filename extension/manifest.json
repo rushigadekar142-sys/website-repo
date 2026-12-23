@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "SocialSense Companion",
+  "version": "1.0.0",
+  "description": "Quick lead capture, notes, tasks and marketing shortcuts for SocialSense.",
+  "permissions": ["storage", "tabs", "activeTab", "downloads"],
+  "host_permissions": ["https://vistaar-crm.vercel.app/*"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "SocialSense Companion", "default_popup": "popup.html"},
+  "content_scripts": [{"matches": ["https://vistaar-crm.vercel.app/*"], "js": ["content.js"], "run_at": "document_idle"}],
+  "web_accessible_resources": [{"resources": ["bridge.js"], "matches": ["https://vistaar-crm.vercel.app/*"]}]
+}

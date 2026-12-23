@@ -1,14 +1,15 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
-import { queryItems, insertItem, patchItemFields } from "/js/wix/items.js";
+import { queryItems, insertItem, patchItemFields } from "/js/vistaar/sheets.js";
+import { accessToken } from "/js/wix/client.js";
 
-const COL = { projects: "EkdantProjects", contacts: "EkdantContacts", activity: "EkdantActivity" };
+const COL = { projects: "EkdantProjects", contacts: "EkdantContacts", activity: "EkdantActivity", tasks: "EkdantTasks", campaigns: "EkdantCampaigns" };
 const STAGES = ["New Lead", "Attempted", "Connected", "Interested", "Proposal Sent", "Negotiation", "Converted / Won", "Lost"];
 const OUTCOMES = ["Interested", "Not Interested", "No Answer", "Busy", "Switch Off", "Wrong Number", "Call Back Later", "Meeting Scheduled", "Converted", "Lost"];
 const $ = (s, root = document) => root.querySelector(s);
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateFmt = v => v ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(v)) : "—";
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const state = { member: null, projects: [], contacts: [], activities: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all" };
+const state = { member: null, projects: [], contacts: [], activities: [], tasks: [], campaigns: [], view: "overview", query: "", projectId: "", stage: "all", sourceFilter: "all", assigneeFilter: "all", metaAds: { accounts: [], accountId: "", datePreset: "last_30d", campaigns: [], summary: null, loading: false, error: "", warning: "", projectId: "" } };
 let mounted = false;
 
 async function allItems(collection) {
@@ -21,12 +22,17 @@ async function allItems(collection) {
   } while (page.hasNext);
   return out;
 }
-function role(p) {
+function baseRole(p) {
   const me = String(state.member && state.member.loginEmail || "").toLowerCase();
   if (!p || !me) return "none";
   if (String(p.createdBy || "").toLowerCase() === me) return "owner";
   const share = (p.memberEmails || []).find(x => String(x).split("::")[0].toLowerCase() === me);
   return share ? String(share).split("::")[1] || "viewer" : "none";
+}
+function role(p) {
+  if (/paused|suspended|archived/i.test(String(p?.status || ""))) return "none";
+  const r=baseRole(p);
+  return ["manager","employee","client-admin","client-staff","super-admin"].includes(r)?"editor":r;
 }
 function allowedProjects() { return state.projects.filter(p => role(p) !== "none"); }
 function leads() {
@@ -43,11 +49,13 @@ function leads() {
   return rows;
 }
 async function reload() {
-  const [projects, contacts, activities] = await Promise.all([allItems(COL.projects), allItems(COL.contacts), allItems(COL.activity)]);
+  const [projects, contacts, activities, tasks, campaigns] = await Promise.all([allItems(COL.projects), allItems(COL.contacts), allItems(COL.activity), allItems(COL.tasks), allItems(COL.campaigns)]);
   state.projects = projects;
   const ids = new Set(allowedProjects().map(p => p._id));
   state.contacts = contacts.filter(c => ids.has(c.projectId)).map(c => ({ ...c, id: c._id, status: c.status || "New Lead" }));
   state.activities = activities.filter(a => ids.has(a.projectId));
+  state.tasks = tasks.filter(t => ids.has(t.projectId));
+  state.campaigns = campaigns.filter(c => ids.has(c.projectId));
   render();
 }
 function toast(message) {
@@ -63,6 +71,7 @@ function setView(view) {
   state.view = view;
   document.querySelectorAll("[data-crm-view]").forEach(b => b.classList.toggle("crm-active", b.dataset.crmView === view));
   render();
+  if (view === "meta-ads") loadMetaAds().catch(err => { state.metaAds.error = err.message; state.metaAds.loading = false; render(); });
 }
 function head(kicker, title, description, actions) {
   return '<div class="crm-head"><div><span class="eyebrow">' + kicker + '</span><h1>' + title + '</h1><p>' + description + '</p></div><div class="crm-head-actions">' + (actions || "") + '</div></div>';
@@ -82,7 +91,7 @@ function overview() {
   const sourceCounts = {};
   rows.forEach(c => { const k = c.source || "Unspecified"; sourceCounts[k] = (sourceCounts[k] || 0) + 1; });
   const recent = state.activities.slice().sort((a, b) => new Date(b.happenedAt || 0) - new Date(a.happenedAt || 0)).slice(0, 6);
-  return head("CRM OVERVIEW", "Vistaar CRM", "Your sales activity, lead pipeline and follow-ups in one workspace.", '<button class="btn btn-secondary" data-crm-nav="pipeline">Open pipeline</button><button class="btn btn-primary" data-crm-action="new-lead">＋ Add lead</button>') +
+  return head("CRM OVERVIEW", "SocialSense", "Your sales activity, lead pipeline and follow-ups in one workspace.", '<button class="btn btn-secondary" data-crm-nav="pipeline">Open pipeline</button><button class="btn btn-primary" data-crm-action="new-lead">＋ Add lead</button>') +
     '<div class="crm-filter-row">' + projectSelect() + '<span class="crm-muted">' + rows.length + ' leads across ' + allowedProjects().length + ' projects</span></div>' +
     '<div class="crm-stats">' +
     stat("Total Leads", rows.length, "All active records", "leads") +
@@ -93,6 +102,8 @@ function overview() {
     stat("Overdue Follow-ups", overdue.length, "Require attention", "overdue") +
     stat("Converted Leads", count("Converted / Won"), "Successfully closed", "customers") +
     stat("Lost Leads", count("Lost") + count("Not Interested"), "Unsuccessful prospects", "leads") +
+    stat("Open Tasks", state.tasks.filter(t => !["completed", "cancelled"].includes(String(t.status || "").toLowerCase())).length, "Across your projects", "tasks") +
+    stat("Campaigns", state.campaigns.length, "Campaign records", "campaigns") +
     '</div><div class="crm-two-col"><section class="panel"><div class="panel-head"><div><div class="panel-title">Lead pipeline</div><div class="panel-sub">Current distribution by stage</div></div><button class="panel-action" data-crm-nav="pipeline">View pipeline →</button></div>' +
     STAGES.map(s => { const n = count(s); return '<div class="crm-bar-row"><span>' + esc(s) + '</span><div class="bar-track"><div class="bar-fill" style="width:' + (n / Math.max(1, rows.length) * 100) + '%"></div></div><b>' + n + '</b></div>'; }).join("") +
     '</section><section class="panel"><div class="panel-head"><div><div class="panel-title">Lead sources</div><div class="panel-sub">Where enquiries are coming from</div></div></div>' +
@@ -212,7 +223,7 @@ function activitiesView(){
  rows.map(a=>{const c=state.contacts.find(x=>x.id===a.contactId);return '<article class="crm-activity-item"><div><b>'+esc(a.activityType||"Activity")+' · '+esc(c?(c.businessName||c.contactPerson):"Workspace")+'</b><p>'+esc(a.remark||a.nextAction||a.callOutcome||a.newStatus||"Activity recorded")+'</p><small>'+dateFmt(a.happenedAt)+' · '+esc(a.actorName||a.actorEmail||"Team member")+'</small></div></article>'}).join("")+'</section>';
 }
 function teamView(){
- return head("TEAM & PERMISSIONS","Team access","Review project members and manage Viewer or Editor access.",'')+'<section class="panel">'+allowedProjects().map(p=>'<article class="crm-team-project"><div><b>'+esc(p.name)+'</b><small>'+esc(role(p))+'</small></div><div>'+(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return '<span class="crm-member-chip">'+esc(a[0])+' · '+esc(a[1]||"viewer")+'</span>'}).join("")+'</div>'+(role(p)==="owner"?'<button class="btn btn-secondary" data-crm-action="manage-access" data-id="'+p._id+'">Manage access</button>':'')+'</article>').join("")+'<div class="crm-security-note"><b>Security limitation</b><p>Role checks currently run in the browser and are not server-side authorization. Restrict Wix CMS collection permissions before relying on roles for sensitive data.</p></div></section>';
+ return head("TEAM & PERMISSIONS","Team access","Assign Super Admin, Manager, Employee, Client Admin, Client Staff, Editor or Viewer access for this workspace.",'')+'<section class="panel">'+allowedProjects().map(p=>'<article class="crm-team-project"><div><b>'+esc(p.name)+'</b><small>'+esc(role(p))+'</small></div><div>'+(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return '<span class="crm-member-chip">'+esc(a[0])+' · '+esc(a[1]||"viewer")+'</span>'}).join("")+'</div>'+(role(p)==="owner"?'<button class="btn btn-secondary" data-crm-action="manage-access" data-id="'+p._id+'">Manage access</button>':'')+'</article>').join("")+'<div class="crm-security-note"><b>Project access is enforced</b><p>Every CRM API request is authenticated against the Wix member session. The server checks project membership before returning records; Editors and Owners can update records, while only Owners can change project sharing.</p></div></section>';
 }
 function automationView(){
  const rules=[["autoFollow","Default follow-up for new leads","New lead → next-day follow-up"],["stageLog","Pipeline stage history","Stage changed → activity timeline entry"],["wonLog","Won-deal reporting","Converted / Won → preserve deal value"]];
@@ -238,7 +249,7 @@ async function saveAutomationRule(k,v){
 function manageAccess(id){
  const p=state.projects.find(x=>x._id===id);if(!p||role(p)!=="owner")return;
  const members=(p.memberEmails||[]).map(x=>{const a=String(x).split("::");return {email:a[0],role:a[1]||"viewer"}});
- openModal("Manage project access",'<form id="crm-access-form" data-id="'+id+'"><div class="field"><label>Team member email</label><input name="email" type="email" required></div><div class="field"><label>Role</label><select name="accessRole"><option value="viewer">Viewer</option><option value="editor">Editor</option></select></div><div>'+members.map(x=>'<span class="crm-member-chip">'+esc(x.email)+' · '+esc(x.role)+'</span>').join("")+'</div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save access</button></div></form>');
+ openModal("Manage project access",'<form id="crm-access-form" data-id="'+id+'"><div class="field"><label>Team member email</label><input name="email" type="email" required></div><div class="field"><label>Role</label><select name="accessRole"><option value="super-admin">Super Admin</option><option value="manager">Manager</option><option value="employee">Employee</option><option value="client-admin">Client Admin</option><option value="client-staff">Client Staff</option><option value="editor">Editor</option><option value="viewer">Viewer</option></select></div><div>'+members.map(x=>'<span class="crm-member-chip">'+esc(x.email)+' · '+esc(x.role)+'</span>').join("")+'</div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save access</button></div></form>');
 }
 async function saveAccess(form){
  const p=state.projects.find(x=>x._id===form.dataset.id);if(!p||role(p)!=="owner")throw Error("Only the owner can change access.");
@@ -247,10 +258,144 @@ async function saveAccess(form){
  await patchItemFields(COL.projects,p._id,{memberEmails:members});closeModal();await reload();toast("Project access saved.");
 }
 
+
+function tasksView() {
+  const rows = state.tasks.filter(t => !state.projectId || t.projectId === state.projectId).sort((a,b) => new Date(a.dueAt || 8640000000000000) - new Date(b.dueAt || 8640000000000000));
+  return head("WORK MANAGEMENT", "Tasks", "Assign work, set due dates and track completion across your projects.", '<button class="btn btn-primary" data-crm-action="new-task">＋ Add task</button>') +
+    '<div class="crm-filter-row">' + projectSelect() + '<span class="crm-muted">' + rows.filter(t => !["completed","cancelled"].includes(String(t.status || "").toLowerCase())).length + ' open · ' + rows.length + ' total</span></div>' +
+    (rows.length ? '<div class="crm-table-wrap"><table class="crm-table"><thead><tr><th>TASK</th><th>PROJECT</th><th>ASSIGNED TO</th><th>PRIORITY</th><th>DUE DATE</th><th>STATUS</th></tr></thead><tbody>' +
+      rows.map(t => { const p = state.projects.find(x => x._id === t.projectId); const c = state.contacts.find(x => x.id === t.relatedContactId); return '<tr><td><b>' + esc(t.title || "Untitled task") + '</b><small>' + esc(t.description || (c ? "Lead: " + (c.businessName || c.contactPerson || c.phone) : t.taskType || "")) + '</small></td><td>' + esc(p?.name || "—") + '</td><td>' + esc(t.assignedTo || "Unassigned") + '</td><td>' + esc(t.priority || "Normal") + '</td><td>' + dateFmt(t.dueAt) + '</td><td><select class="select-control" data-task-status="' + esc(t._id) + '"><option value="Open" ' + ((t.status || "Open") === "Open" ? "selected" : "") + '>Open</option><option value="In Progress" ' + (t.status === "In Progress" ? "selected" : "") + '>In Progress</option><option value="Completed" ' + (t.status === "Completed" ? "selected" : "") + '>Completed</option><option value="Cancelled" ' + (t.status === "Cancelled" ? "selected" : "") + '>Cancelled</option></select></td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<section class="panel crm-empty"><b>No tasks yet</b><p>Create a task and assign it to a team member.</p><button class="btn btn-primary" data-crm-action="new-task">＋ Add task</button></section>');
+}
+function campaignsView() {
+  const rows = state.campaigns.filter(c => !state.projectId || c.projectId === state.projectId).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const totalBudget = rows.reduce((n,c) => n + Number(c.budget || 0), 0);
+  const totalSpent = rows.reduce((n,c) => n + Number(c.spent || 0), 0);
+  const totalLeads = rows.reduce((n,c) => n + Number(c.leadsGenerated || 0), 0);
+  return head("CAMPAIGN MANAGEMENT", "Campaigns", "Track marketing campaigns, budgets, spend and lead outcomes.", '<button class="btn btn-primary" data-crm-action="new-campaign">＋ Add campaign</button>') +
+    '<div class="crm-filter-row">' + projectSelect() + '<span class="crm-muted">' + rows.length + ' campaigns · ₹' + totalBudget.toLocaleString("en-IN") + ' planned budget · ₹' + totalSpent.toLocaleString("en-IN") + ' spent · ' + totalLeads + ' leads</span></div>' +
+    (rows.length ? '<div class="crm-table-wrap"><table class="crm-table"><thead><tr><th>CAMPAIGN</th><th>PROJECT</th><th>PLATFORM</th><th>STATUS</th><th>BUDGET</th><th>SPENT</th><th>LEADS</th><th>CONVERSIONS</th></tr></thead><tbody>' +
+      rows.map(c => { const p = state.projects.find(x => x._id === c.projectId); return '<tr><td><b>' + esc(c.name || "Untitled campaign") + '</b><small>' + esc(c.objective || c.description || c.type || "") + '</small></td><td>' + esc(p?.name || "—") + '</td><td>' + esc(c.platform || "—") + '</td><td><span class="status-pill">' + esc(c.status || "Planned") + '</span></td><td>₹' + Number(c.budget || 0).toLocaleString("en-IN") + '</td><td>₹' + Number(c.spent || 0).toLocaleString("en-IN") + '</td><td>' + Number(c.leadsGenerated || 0) + '</td><td>' + Number(c.conversions || 0) + '</td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<section class="panel crm-empty"><b>No campaigns yet</b><p>Add a campaign to track spend and results.</p><button class="btn btn-primary" data-crm-action="new-campaign">＋ Add campaign</button></section>');
+}
+
+
+function workspacesView() {
+  const rows = state.projects.filter(p => baseRole(p) !== "none").slice().sort((a,b) => new Date(b.createdAt || b._createdDate || 0) - new Date(a.createdAt || a._createdDate || 0));
+  return head("CLIENT & PROJECT ADMIN", "Workspaces", "Each Vistaar project is a separate working space with its own leads, tasks, campaigns and team access.", '<button class="btn btn-primary" data-crm-action="new-workspace">＋ Create workspace</button>') +
+    '<div class="crm-filter-row"><span class="crm-muted">' + rows.length + ' workspaces available to this account</span></div>' +
+    (rows.length ? '<div class="crm-table-wrap"><table class="crm-table"><thead><tr><th>WORKSPACE</th><th>YOUR ROLE</th><th>LEADS</th><th>TASKS</th><th>CAMPAIGNS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>' +
+      rows.map(p => { const own = baseRole(p) === "owner"; const contacts = state.contacts.filter(c => c.projectId === p._id).length; const tasks = state.tasks.filter(t => t.projectId === p._id).length; const campaigns = state.campaigns.filter(c => c.projectId === p._id).length; return '<tr><td><b>' + esc(p.name || "Untitled workspace") + '</b><small>' + esc(p.description || "Client workspace") + '</small></td><td>' + esc(baseRole(p)) + '</td><td>' + contacts + '</td><td>' + tasks + '</td><td>' + campaigns + '</td><td><span class="status-pill">' + esc(p.status || "Active") + '</span></td><td><button class="btn btn-secondary" data-crm-action="open-workspace" data-id="' + p._id + '">Open</button> ' + (own ? '<button class="btn btn-secondary" data-crm-action="toggle-workspace" data-id="' + p._id + '">' + (/paused|suspended|archived/i.test(p.status || "") ? "Reactivate" : "Pause") + '</button>' : '') + '</td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<section class="panel crm-empty"><b>No workspaces yet</b><p>Create a workspace for a client or project.</p><button class="btn btn-primary" data-crm-action="new-workspace">＋ Create workspace</button></section>');
+}
+function newWorkspaceModal() {
+  openModal("Create client workspace", '<form id="crm-workspace-form"><div class="crm-form-grid"><label>Workspace name *<input name="name" required></label><label>Status<select name="status"><option>Active</option><option>Paused</option></select></label><label class="crm-wide">Description<textarea name="description" placeholder="Client, business or project details"></textarea></label></div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Create workspace</button></div></form>');
+}
+async function saveWorkspace(form) {
+  const d = new FormData(form), name = String(d.get("name") || "").trim();
+  if (!name) throw Error("Workspace name is required.");
+  const saved = await insertItem(COL.projects, { name, description: String(d.get("description") || "").trim(), createdBy: state.member.loginEmail || "", memberEmails: [], memberRoles: {}, status: String(d.get("status") || "Active"), createdAt: new Date() });
+  if (!saved?._id) throw Error("Wix did not confirm that the workspace was saved.");
+  closeModal(); await reload(); toast("Workspace created successfully.");
+}
+async function toggleWorkspace(id) {
+  const p = state.projects.find(x => x._id === id);
+  if (!p || baseRole(p) !== "owner") throw Error("Only the workspace owner can change its status.");
+  const paused = /paused|suspended|archived/i.test(p.status || "");
+  const status = paused ? "Active" : "Paused";
+  await patchItemFields(COL.projects, id, { status });
+  await insertItem(COL.activity, { projectId: id, contactId: "", activityType: "Workspace status", happenedAt: new Date(), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", remark: p.name + " → " + status });
+  await reload(); toast("Workspace " + status.toLowerCase() + ".");
+}
+
+function money(value, currency) {
+  const amount = Number(value || 0);
+  try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR", maximumFractionDigits: 2 }).format(amount); }
+  catch (_) { return amount.toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+}
+function compact(value) { return Number(value || 0).toLocaleString("en-IN"); }
+function campaignInsight(campaign) {
+  const raw = campaign && campaign.insights && campaign.insights.data;
+  return Array.isArray(raw) && raw.length ? raw[0] : {};
+}
+function metaAdsView() {
+  const m = state.metaAds, project = state.projects.find(p => p._id === m.projectId);
+  const accounts = m.accounts || [], selected = accounts.find(a => a.id === m.accountId);
+  const campaigns = m.campaigns || [];
+  const insights = campaigns.map(campaignInsight);
+  const sum = key => insights.reduce((n, x) => n + Number(x[key] || 0), 0);
+  const currency = selected?.currency || "INR";
+  const aggregate = m.summary || {};
+  const spend = Number(aggregate.spend ?? sum("spend"));
+  const impressions = Number(aggregate.impressions ?? sum("impressions"));
+  // Account-level reach is deduplicated by Meta. Summing campaign reach double-counts people.
+  const reach = Number(aggregate.reach ?? 0);
+  const clicks = Number(aggregate.clicks ?? sum("clicks"));
+  const cpm = Number(aggregate.cpm ?? (impressions ? spend / impressions * 1000 : 0));
+  const ctr = Number(aggregate.ctr ?? (impressions ? clicks / impressions * 100 : 0));
+  const projectOptions = allowedProjects().map(p => '<option value="' + esc(p._id) + '" ' + (p._id === m.projectId ? "selected" : "") + '>' + esc(p.name || "Untitled project") + '</option>').join("");
+  const accountOptions = accounts.map(a => '<option value="' + esc(a.id) + '" ' + (a.id === m.accountId ? "selected" : "") + '>' + esc(a.name || a.id) + ' · ' + esc(a.id) + '</option>').join("");
+  const dateOptions = [["today","Today"],["yesterday","Yesterday"],["last_7d","Last 7 days"],["last_14d","Last 14 days"],["last_30d","Last 30 days"],["this_month","This month"],["last_month","Last month"]].map(x => '<option value="' + x[0] + '" ' + (m.datePreset === x[0] ? "selected" : "") + '>' + x[1] + '</option>').join("");
+  const rows = campaigns.map(c => {
+    const i = campaignInsight(c), actions = Array.isArray(i.actions) ? i.actions : [];
+    const results = actions.reduce((n, a) => n + Number(a.value || 0), 0);
+    return '<tr><td><b>' + esc(c.name || "Untitled campaign") + '</b><small>' + esc(c.id || "") + '</small></td><td>' + esc(c.objective || "—") + '</td><td><span class="status-pill">' + esc(c.effective_status || c.status || "—") + '</span></td><td>' + money(i.spend, currency) + '</td><td>' + compact(i.impressions) + '</td><td>' + compact(i.reach) + '</td><td>' + (i.cpm ? money(i.cpm, currency) : "—") + '</td><td>' + (i.ctr ? Number(i.ctr).toFixed(2) + "%" : "—") + '</td><td>' + compact(i.clicks) + '</td><td>' + (results ? compact(results) : "—") + '</td></tr>';
+  }).join("");
+  return head("META MARKETING API", "Meta Ads Manager", "Campaign delivery and performance insights from your connected Meta Ad Account.", '<button class="btn btn-secondary" data-crm-action="meta-connect">Connect / Reconnect Meta</button><button class="btn btn-primary" data-crm-action="meta-refresh" ' + (m.loading ? "disabled" : "") + '>↻ Refresh insights</button>') +
+    '<div class="crm-filter-row"><select id="meta-project-select" class="select-control">' + projectOptions + '</select><select id="meta-account-select" class="select-control" ' + (!accounts.length ? "disabled" : "") + '><option value="">Choose Ad Account</option>' + accountOptions + '</select><select id="meta-date-select" class="select-control">' + dateOptions + '</select><span class="crm-muted">' + (selected ? esc(selected.timezoneName || "") : "") + '</span></div>' +
+    (m.error ? '<div class="notice">' + esc(m.error) + '</div>' : "") + (m.warning ? '<div class="notice">' + esc(m.warning) + '</div>' : "") +
+    (m.loading ? '<section class="panel meta-empty">Loading Meta Ads insights…</section>' :
+      !accounts.length ? '<section class="panel meta-empty"><b>No Ad Account connected to this project</b><p>Use Connect / Reconnect Meta above, sign in with the Facebook profile that has access to the Ad Account, and approve the ads_read permission.</p></section>' :
+      !selected ? '<section class="panel meta-empty">Select an Ad Account to view campaigns.</section>' :
+      '<div class="crm-stats meta-ads-stats">' +
+      '<div class="crm-stat"><span>Amount Spent</span><b>' + money(spend,currency) + '</b><small>' + esc(selected.name) + '</small></div>' +
+      '<div class="crm-stat"><span>Impressions</span><b>' + compact(impressions) + '</b><small>Ad views</small></div>' +
+      '<div class="crm-stat"><span>Reach</span><b>' + compact(reach) + '</b><small>Unique accounts reached</small></div>' +
+      '<div class="crm-stat"><span>Clicks</span><b>' + compact(clicks) + '</b><small>All clicks reported by Meta</small></div>' +
+      '<div class="crm-stat"><span>Average CPM</span><b>' + money(cpm,currency) + '</b><small>Per 1,000 impressions</small></div>' +
+      '<div class="crm-stat"><span>Overall CTR</span><b>' + ctr.toFixed(2) + '%</b><small>Clicks ÷ impressions</small></div>' +
+      '</div><section class="panel meta-ads-table-panel"><div class="panel-head"><div><div class="panel-title">Campaign performance</div><div class="panel-sub">' + campaigns.length + ' campaigns · ' + esc(m.datePreset.replace(/_/g," ")) + '</div></div></div>' +
+      (rows ? '<div class="crm-table-wrap"><table class="crm-table meta-ads-table"><thead><tr><th>Campaign</th><th>Objective</th><th>Delivery</th><th>Spend</th><th>Impressions</th><th>Reach</th><th>CPM</th><th>CTR</th><th>Clicks</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="meta-empty">No campaigns were returned for this date range.</div>') + '</section>');
+}
+async function loadMetaAds() {
+  const m = state.metaAds;
+  const readable = allowedProjects();
+  if (!readable.length) { m.error = "Create a project or ask its owner to share one with you."; m.accounts = []; m.campaigns = []; render(); return; }
+  if (!m.projectId || !readable.some(p => p._id === m.projectId)) m.projectId = (readable.find(p => p._id === state.projectId) || readable[0])._id;
+  m.loading = true; m.error = ""; m.warning = ""; render();
+  try {
+    const token = await accessToken();
+    const response = await fetch("/api/meta-ads?action=accounts&projectId=" + encodeURIComponent(m.projectId), { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || "Could not load connected Ad Accounts.");
+    m.accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    if (!m.accounts.some(a => a.id === m.accountId)) m.accountId = m.accounts[0]?.id || "";
+    if (m.accountId) await loadMetaCampaigns(token);
+    else m.campaigns = [];
+  } catch (error) { m.error = error.message || "Meta Ads could not be loaded."; }
+  finally { m.loading = false; render(); }
+}
+async function loadMetaCampaigns(existingToken) {
+  const m = state.metaAds;
+  if (!m.accountId) { m.campaigns = []; return; }
+  const token = existingToken || await accessToken();
+  const query = new URLSearchParams({ projectId: m.projectId, accountId: m.accountId, datePreset: m.datePreset });
+  const response = await fetch("/api/meta-ads?" + query.toString(), { headers: { Authorization: "Bearer " + token } });
+  const data = await response.json();
+  if (!response.ok || !data.success) throw new Error(data.error || "Meta campaigns could not be loaded.");
+  m.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
+  m.summary = data.summary && typeof data.summary === "object" ? data.summary : null;
+  m.warning = Array.isArray(data.warnings) ? data.warnings.join(" ") : "";
+  m.error = "";
+}
 function render() {
   const host = $("#crm-page");
   if (!host) return;
   host.innerHTML = state.view === "overview" ? overview() :
+    state.view === "workspaces" ? workspacesView() :
+    state.view === "tasks" ? tasksView() :
+    state.view === "campaigns" ? campaignsView() :
+    state.view === "meta-ads" ? metaAdsView() :
     state.view === "pipeline" ? pipeline() :
     state.view === "due" || state.view === "upcoming" || state.view === "overdue" ? followups(state.view) :
     state.view === "calls" ? calls() :
@@ -266,6 +411,59 @@ function render() {
     reveal.forEach(el => observer.observe(el));
   } else reveal.forEach(el => el.classList.add("is-visible"));
 }
+
+function newTaskModal() {
+  const editable = allowedProjects().filter(p => ["owner","editor"].includes(role(p)));
+  if (!editable.length) { toast("No editable project is available."); return; }
+  const defaultProjectId = editable.some(p => p._id === state.projectId) ? state.projectId : editable[0]._id;
+  const contacts = state.contacts.filter(c => c.projectId === defaultProjectId);
+  openModal("Create task", '<form id="crm-task-form"><div class="crm-form-grid">' +
+    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (defaultProjectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
+    '<label>Task title *<input name="title" required></label><label>Task type<select name="taskType"><option>General</option><option>Call</option><option>Meeting</option><option>Follow-up</option><option>Delivery</option><option>Internal</option></select></label>' +
+    '<label>Assigned to<input name="assignedTo" value="' + esc(state.member.loginEmail || "") + '" placeholder="Team member email"></label><label>Priority<select name="priority"><option>Normal</option><option>High</option><option>Urgent</option><option>Low</option></select></label>' +
+    '<label>Due date & time<input name="dueAt" type="datetime-local"></label><label>Related lead<select name="relatedContactId"><option value="">No linked lead</option>' + contacts.map(c => '<option value="' + c.id + '">' + esc(c.businessName || c.contactPerson || c.phone) + '</option>').join("") + '</select></label>' +
+    '<label class="crm-wide">Description<textarea name="description"></textarea></label></div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save task</button></div></form>');
+}
+function newCampaignModal() {
+  const editable = allowedProjects().filter(p => ["owner","editor"].includes(role(p)));
+  if (!editable.length) { toast("No editable project is available."); return; }
+  const defaultProjectId = editable.some(p => p._id === state.projectId) ? state.projectId : editable[0]._id;
+  openModal("Create campaign", '<form id="crm-campaign-form"><div class="crm-form-grid">' +
+    '<label>Project *<select name="projectId" required>' + editable.map(p => '<option value="' + p._id + '" ' + (defaultProjectId === p._id ? "selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
+    '<label>Campaign name *<input name="name" required></label><label>Campaign type<select name="type"><option>Lead Generation</option><option>Brand Awareness</option><option>Traffic</option><option>Engagement</option><option>Retargeting</option><option>Other</option></select></label>' +
+    '<label>Platform<select name="platform"><option>Meta Ads</option><option>Facebook</option><option>Instagram</option><option>Google Ads</option><option>Website</option><option>Offline</option><option>Other</option></select></label>' +
+    '<label>Objective<input name="objective" placeholder="e.g. WhatsApp enquiries"></label><label>Status<select name="status"><option>Planned</option><option>Active</option><option>Paused</option><option>Completed</option></select></label>' +
+    '<label>Budget (₹)<input name="budget" type="number" min="0" step="0.01" value="0"></label><label>Spent (₹)<input name="spent" type="number" min="0" step="0.01" value="0"></label>' +
+    '<label>Start date<input name="startDate" type="date"></label><label>End date<input name="endDate" type="date"></label><label>Leads generated<input name="leadsGenerated" type="number" min="0" value="0"></label><label>Conversions<input name="conversions" type="number" min="0" value="0"></label>' +
+    '<label class="crm-wide">Notes<textarea name="description"></textarea></label></div><div class="crm-modal-actions"><button type="button" class="btn btn-secondary" data-crm-action="close">Cancel</button><button class="btn btn-primary">Save campaign</button></div></form>');
+}
+async function saveTask(form) {
+  const d = new FormData(form), projectId = String(d.get("projectId") || ""), project = state.projects.find(p => p._id === projectId);
+  if (!project || !["owner","editor"].includes(role(project))) throw Error("You do not have edit access to this project.");
+  const title = String(d.get("title") || "").trim(); if (!title) throw Error("Task title is required.");
+  const due = d.get("dueAt") ? new Date(d.get("dueAt")) : null;
+  const saved = await insertItem(COL.tasks, { projectId, title, description: String(d.get("description") || "").trim(), taskType: String(d.get("taskType") || "General"), status: "Open", priority: String(d.get("priority") || "Normal"), assignedTo: String(d.get("assignedTo") || "").trim(), dueAt: due || undefined, relatedContactId: String(d.get("relatedContactId") || ""), createdBy: state.member.loginEmail || "", createdAt: new Date() });
+  await insertItem(COL.activity, { projectId, contactId: String(d.get("relatedContactId") || ""), activityType: "Task created", happenedAt: new Date(), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", remark: "Task: " + title });
+  closeModal(); await reload(); toast("Task created successfully.");
+}
+async function saveCampaign(form) {
+  const d = new FormData(form), projectId = String(d.get("projectId") || ""), project = state.projects.find(p => p._id === projectId);
+  if (!project || !["owner","editor"].includes(role(project))) throw Error("You do not have edit access to this project.");
+  const name = String(d.get("name") || "").trim(); if (!name) throw Error("Campaign name is required.");
+  const number = key => Math.max(0, Number(d.get(key) || 0));
+  const saved = await insertItem(COL.campaigns, { projectId, name, type: String(d.get("type") || "Lead Generation"), platform: String(d.get("platform") || ""), objective: String(d.get("objective") || "").trim(), status: String(d.get("status") || "Planned"), budget: number("budget"), spent: number("spent"), startDate: d.get("startDate") ? new Date(d.get("startDate")) : undefined, endDate: d.get("endDate") ? new Date(d.get("endDate")) : undefined, leadsGenerated: number("leadsGenerated"), conversions: number("conversions"), description: String(d.get("description") || "").trim(), createdBy: state.member.loginEmail || "", createdAt: new Date() });
+  await insertItem(COL.activity, { projectId, contactId: "", activityType: "Campaign created", happenedAt: new Date(), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", remark: "Campaign: " + name });
+  closeModal(); await reload(); toast("Campaign created successfully.");
+}
+async function updateTaskStatus(id, status) {
+  const task = state.tasks.find(t => t._id === id); if (!task) return;
+  const project = state.projects.find(p => p._id === task.projectId);
+  if (!project || !["owner","editor"].includes(role(project))) throw Error("You do not have edit access to this project.");
+  await patchItemFields(COL.tasks, id, { status, completedAt: status === "Completed" ? new Date() : null });
+  await insertItem(COL.activity, { projectId: task.projectId, contactId: task.relatedContactId || "", activityType: "Task status", happenedAt: new Date(), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", remark: task.title + " → " + status });
+  await reload(); toast("Task status updated.");
+}
+
 function openModal(title, content) {
   $("#crm-modal-title").textContent = title;
   $("#crm-modal-content").innerHTML = content;
@@ -361,8 +559,12 @@ async function moveStage(id, next) {
   if (!c || !next) return;
   if (!["owner", "editor"].includes(role(state.projects.find(p => p._id === c.projectId)))) { toast("You do not have edit access."); return; }
   const at = new Date(), history = (c.statusHistory || []).concat([{ from: c.status, to: next, at: at.toISOString(), by: state.member.loginEmail || "" }]);
+  const project = state.projects.find(p => p._id === c.projectId), rules = project?.automationRules || {};
   await patchItemFields(COL.contacts, id, { status: next, statusChangedAt: at, statusHistory: history });
-  await insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Status change", oldStatus: c.status || "New Lead", newStatus: next, actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at });
+  const activityWrites = [];
+  if (rules.stageLog) activityWrites.push(insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Status change", oldStatus: c.status || "New Lead", newStatus: next, actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at }));
+  if (next === "Converted / Won" && rules.wonLog) activityWrites.push(insertItem(COL.activity, { projectId: c.projectId, contactId: id, activityType: "Deal won", newStatus: next, dealValue: Number(c.dealValue || 0), actorEmail: state.member.loginEmail || "", actorName: state.member.displayName || "", happenedAt: at, remark: "Won-deal automation recorded this conversion." }));
+  if (activityWrites.length) await Promise.all(activityWrites);
   await reload(); toast("Lead moved to " + next);
 }
 function exportCsv() {
@@ -376,12 +578,19 @@ function click(e) {
   if (b) {
     const a = b.dataset.crmAction;
     if (a === "new-lead") newLeadModal();
+    if (a === "new-workspace") newWorkspaceModal();
+    if (a === "open-workspace") { state.projectId=b.dataset.id; setView("leads"); }
+    if (a === "toggle-workspace") toggleWorkspace(b.dataset.id).catch(err=>toast("Workspace update failed: "+err.message));
+    if (a === "new-task") newTaskModal();
+    if (a === "new-campaign") newCampaignModal();
     if (a === "new-activity") newActivityModal();
     if (a === "manage-access") manageAccess(b.dataset.id);
     if (a === "call") callModal(b.dataset.id);
     if (a === "detail") detailModal(b.dataset.id);
     if (a === "close") closeModal();
     if (a === "export") exportCsv();
+    if (a === "meta-refresh") loadMetaAds().catch(err => { state.metaAds.error = err.message; state.metaAds.loading = false; render(); });
+    if (a === "meta-connect") { const connect = $("#connect-meta-btn"); if (connect) connect.click(); }
   }
   const nav = e.target.closest("[data-crm-nav]");
   if (nav) setView(nav.dataset.crmNav);
@@ -393,6 +602,9 @@ async function submit(e) {
     try { await saveLead(e.target); } catch (err) { if (button) { button.disabled = false; button.textContent = "Save lead"; } toast("Lead not saved: " + err.message); }
   }
   if (e.target.id === "crm-activity-form") { e.preventDefault(); try { await saveActivity(e.target); } catch(err) { toast("Activity not saved: "+err.message); } }
+  if (e.target.id === "crm-workspace-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Creating…"} try{await saveWorkspace(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Create workspace"}toast("Workspace not created: "+err.message)} }
+  if (e.target.id === "crm-task-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Saving…"} try{await saveTask(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Save task"}toast("Task not saved: "+err.message)} }
+  if (e.target.id === "crm-campaign-form") { e.preventDefault(); const b=e.target.querySelector("button[type=submit]"); if(b){b.disabled=true;b.textContent="Saving…"} try{await saveCampaign(e.target)}catch(err){if(b){b.disabled=false;b.textContent="Save campaign"}toast("Campaign not saved: "+err.message)} }
   if (e.target.id === "crm-access-form") { e.preventDefault(); try { await saveAccess(e.target); } catch(err) { toast("Access not saved: "+err.message); } }
   if (e.target.id === "crm-call-form") {
     e.preventDefault(); const button = e.target.querySelector('button[type="submit"]');
@@ -401,11 +613,15 @@ async function submit(e) {
   }
 }
 function change(e) {
+  if (e.target.id === "meta-project-select") { state.metaAds.projectId = e.target.value; state.metaAds.accountId = ""; loadMetaAds(); return; }
+  if (e.target.id === "meta-account-select") { state.metaAds.accountId = e.target.value; state.metaAds.loading = true; render(); loadMetaCampaigns().then(() => { state.metaAds.loading = false; render(); }).catch(err => { state.metaAds.loading = false; state.metaAds.error = err.message; render(); }); return; }
+  if (e.target.id === "meta-date-select") { state.metaAds.datePreset = e.target.value; state.metaAds.loading = true; render(); loadMetaCampaigns().then(() => { state.metaAds.loading = false; render(); }).catch(err => { state.metaAds.loading = false; state.metaAds.error = err.message; render(); }); return; }
   if (e.target.id === "crm-project-filter") { state.projectId = e.target.value; render(); }
   if (e.target.id === "crm-stage-filter") { state.stage = e.target.value || "all"; render(); }
   if (e.target.id === "crm-source-filter") { state.sourceFilter = e.target.value || "all"; render(); }
   if (e.target.id === "crm-assignee-filter") { state.assigneeFilter = e.target.value || "all"; render(); }
   if (e.target.matches("[data-automation-rule]")) saveAutomationRule(e.target.dataset.automationRule,e.target.checked).catch(err=>{e.target.checked=!e.target.checked;toast(err.message)});
+  if (e.target.matches("[data-task-status]")) { const id=e.target.dataset.taskStatus, status=e.target.value; updateTaskStatus(id,status).catch(err=>toast("Task update failed: "+err.message)); }
   if (e.target.matches("[data-crm-status]")) { const id = e.target.dataset.crmStatus, next = e.target.value; e.target.value = ""; if (next) moveStage(id, next).catch(err => toast(err.message)); }
 }
 function input(e) {
@@ -421,14 +637,14 @@ function mount() {
   const nav = $(".main-nav");
   if (nav) {
     nav.querySelectorAll(":scope > .nav-item, :scope > .nav-label").forEach(el => { el.style.display = "none"; });
-    const group = document.createElement("span"); group.className = "nav-label"; group.textContent = "VISTAAR CRM";
+    const group = document.createElement("span"); group.className = "nav-label"; group.textContent = "SOCIALSENSE";
     nav.append(group);
-    [["overview", "CRM Overview"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
+    [["overview", "CRM Overview"], ["workspaces", "Workspaces"], ["leads", "All Leads"], ["pipeline", "Deal Pipeline"], ["companies", "Companies"], ["tasks", "Tasks"], ["campaigns", "Campaigns"], ["meta-ads", "Meta Ads Manager"], ["due", "Due Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["calls", "Call History"], ["activities", "Activities"], ["automation", "Automation"], ["team", "Team & Access"], ["reports", "CRM Reports"]].forEach(x => {
       const button = document.createElement("button"); button.className = "nav-item crm-nav-item"; button.dataset.crmView = x[0]; button.textContent = x[1]; button.addEventListener("click", () => setView(x[0])); nav.append(button);
     });
   }
   const modal = document.createElement("div"); modal.id = "crm-modal"; modal.className = "crm-modal-backdrop";
-  modal.innerHTML = '<section class="crm-modal"><header><div><span class="eyebrow">VISTAAR CRM</span><h2 id="crm-modal-title">CRM</h2></div><button class="icon-btn" data-crm-action="close">×</button></header><div id="crm-modal-content"></div></section>';
+  modal.innerHTML = '<section class="crm-modal"><header><div><span class="eyebrow">SOCIALSENSE</span><h2 id="crm-modal-title">CRM</h2></div><button class="icon-btn" data-crm-action="close">×</button></header><div id="crm-modal-content"></div></section>';
   document.body.append(modal);
   modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
   
