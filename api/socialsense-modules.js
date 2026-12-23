@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const WIX_MEMBER_URL = "https://www.wixapis.com/members/v1/members/my?fieldSet=FULL";
-const MODULES = new Set(["content","appointments","sales","invoices","competitors","reviews","files","support","services","notifications","social","proposals","reports","assets","integrations"]);
+const MODULES = new Set(["content","appointments","sales","invoices","competitors","reviews","files","support","services","notifications","social","proposals","reports","assets","integrations","clientprofiles"]);
 function send(res,status,data){res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control","no-store");res.end(JSON.stringify(data));}
 function rowsOf(v){if(Array.isArray(v))return v;if(Array.isArray(v&&v.items))return v.items;if(Array.isArray(v&&v.records))return v.records;return [];}
 async function sheets(payload){
