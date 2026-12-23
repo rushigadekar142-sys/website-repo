@@ -7,6 +7,7 @@ function recordClientError(action, error) {
     const existing = JSON.parse(localStorage.getItem(ERROR_LOG_KEY) || "[]");
     existing.unshift({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,8),time:new Date().toISOString(),action,message:String(error?.message||error||"Unknown error").slice(0,500),online:typeof navigator==="undefined"?true:navigator.onLine});
     localStorage.setItem(ERROR_LOG_KEY,JSON.stringify(existing.slice(0,50)));
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("anoopam:error-log-updated"));
   } catch {}
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -17,7 +18,12 @@ async function request(action, data = {}) {
   for (let attempt=0;attempt<attempts;attempt++) {
     try {
       const authHeader=await authHeaderProvider();
-      const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",...(authHeader?{Authorization:authHeader}:{})},credentials:"same-origin",cache:"no-store",body:JSON.stringify({action,data})});
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),25000);
+      let response;
+      try { response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",...(authHeader?{Authorization:authHeader}:{})},credentials:"same-origin",cache:"no-store",signal:controller.signal,body:JSON.stringify({action,data})}); }
+      catch(error) { if(error?.name==="AbortError"){const timeoutError=new Error("Inventory request timed out after 25 seconds. The server may still have processed the write; verify the record before retrying.");timeoutError.name="TimeoutError";throw timeoutError;} throw error; }
+      finally { clearTimeout(timeout); }
       let result;
       try { result=await response.json(); } catch { throw new Error("Inventory server returned an unreadable response (HTTP "+response.status+")."); }
       if(!response.ok||!result.success){const error=new Error(result.error||result.data?.error||"Inventory request failed");error.status=response.status;throw error;}
