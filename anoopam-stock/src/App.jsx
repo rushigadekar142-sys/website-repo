@@ -32,7 +32,7 @@ const dateTime = v => v ? new Date(v).toLocaleString("en-IN",{day:"2-digit",mont
 const localDateString = d => { const x=d instanceof Date?d:new Date(d); return !isNaN(x)?[x.getFullYear(),String(x.getMonth()+1).padStart(2,"0"),String(x.getDate()).padStart(2,"0")].join("-"):""; };
 const localDateTimeValue = v => { const d=v?new Date(v):new Date(); return isNaN(d)?"":new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16); };
 const today = () => localDateString(new Date());
-const dateOnly = value => { if(!value)return ""; if(value instanceof Date)return localDateString(value); const raw=String(value); return /^\\d{4}-\\d{2}-\\d{2}/.test(raw)?raw.slice(0,10):localDateString(value); };
+const dateOnly = value => { if(!value)return ""; if(value instanceof Date)return localDateString(value); const raw=String(value); return /^\d{4}-\d{2}-\d{2}/.test(raw)?raw.slice(0,10):localDateString(value); };
 const isMovementDeleted = m => m?.isDeleted === true || String(m?.isDeleted ?? "").trim().toLowerCase() === "true" || Boolean(m?.deletedAt);
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function all(collection) { return inventoryAPI.list(collection); }
