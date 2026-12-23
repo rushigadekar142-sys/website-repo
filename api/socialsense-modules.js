@@ -44,7 +44,11 @@ module.exports=async function(req,res){
   const project=await sheets({action:"get",collection:"projects",id:projectId});
   const access=role(project,who.email);
   if(!project||access==="none"||/paused|suspended|archived/i.test(String(project.status||"")))return send(res,403,{success:false,error:"You do not have access to this workspace."});
-  if(action!=="list"&&!["owner","editor"].includes(access))return send(res,403,{success:false,error:"Editor access is required."});
+  const elevated=["owner","editor","manager","client-admin","super-admin"].includes(access);
+  const employee=["employee"].includes(access)&&["content","appointments","assets","support"].includes(moduleName);
+  const clientStaff=["client-staff"].includes(access)&&["content","appointments","support","reviews"].includes(moduleName);
+  if(action!=="list"&&!elevated&&!employee&&!clientStaff)return send(res,403,{success:false,error:"Your workspace role cannot edit this module."});
+  if(action==="delete"&&["employee","client-staff","client-admin"].includes(access))return send(res,403,{success:false,error:"Your role cannot delete workspace records."});
   const all=await allSettings();
   const own=all.filter(x=>x&&x.kind==="socialsense_module"&&x.projectId===projectId&&x.module===moduleName);
   if(action==="list"){
