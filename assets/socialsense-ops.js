@@ -23,7 +23,7 @@ const state={member:null,projects:[],projectId:"",module:"content",records:[],bu
 const $=s=>document.querySelector(s);
 function esc(v){return String(v===undefined||v===null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function role(p){const e=String(state.member&&state.member.loginEmail||"").toLowerCase();if(!p||!e)return"none";if(String(p.createdBy||"").toLowerCase()===e)return"owner";const m=(p.memberEmails||[]).find(x=>String(x).split("::")[0].trim().toLowerCase()===e);return m?(String(m).split("::")[1]||"viewer").toLowerCase():"none";}
-function canEdit(){return ["owner","editor"].includes(role(state.projects.find(p=>p._id===state.projectId)));}
+function canEdit(){const r=role(state.projects.find(p=>p._id===state.projectId));return ["owner","editor","manager","client-admin","super-admin"].includes(r)||(r==="employee"&&["content","appointments","assets","support"].includes(state.module))||(r==="client-staff"&&["content","appointments","support","reviews"].includes(state.module));}
 async function call(action,extra){
  const token=await accessToken(),r=await fetch("/api/socialsense-modules",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(Object.assign({action:action,module:state.module,projectId:state.projectId},extra||{}))});
  let j;try{j=await r.json()}catch(e){throw new Error("Invalid server response.");}if(!r.ok||!j.success)throw new Error(j.error||"Request failed.");return j;
